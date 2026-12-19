@@ -44,7 +44,7 @@ double band(const std::vector<float>& x, float f0, float f1) {
 }
 TyreContact squealing() {
   TyreContact t;
-  t.slipAngle = 10.f * float(M_PI) / 180.f; t.slipSpeed = 5.f; t.load = 3500.f; t.rollSpeed = 25.f; t.surface = 0;
+  t.slipAngle = 12.f * float(M_PI) / 180.f; t.slipSpeed = 5.f; t.load = 3500.f; t.rollSpeed = 25.f; t.surface = 0;
   return t;
 }
 }  // namespace
@@ -68,12 +68,24 @@ TEST_CASE("tyre_squeal_level_and_pitch") {
 
 TEST_CASE("squeal_sets_in_at_the_grip_peak") {
   TyreContact t = squealing();
-  t.slipAngle = 4.f * float(M_PI) / 180.f;
+  t.slipAngle = 7.f * float(M_PI) / 180.f;  // 0.82 of the peak: hard cornering, gripping
   const float below = Tyres::squealDrive(t);
-  t.slipAngle = 9.f * float(M_PI) / 180.f;
-  const float at = Tyres::squealDrive(t);
-  CHECK(below < 0.05f);
-  CHECK(at > 0.5f);
+  t.slipAngle = 11.f * float(M_PI) / 180.f;  // 1.3 of the peak
+  const float past = Tyres::squealDrive(t);
+  CHECK(below < 0.01f);
+  CHECK(past > 0.5f);
+}
+
+TEST_CASE("no_scrub_while_the_tyre_grips") {
+  // a fast corner within the grip: 5 degrees at 30 m/s slides the patch 2.6 m/s
+  TyreContact t = squealing();
+  t.slipRatio = 0.f;
+  t.slipAngle = 5.f * float(M_PI) / 180.f;
+  t.slipSpeed = 30.f * std::sin(t.slipAngle);
+  CHECK(Tyres::scrubDrive(t) == 0.f);
+  t.slipAngle = 20.f * float(M_PI) / 180.f;  // sliding
+  t.slipSpeed = 30.f * std::sin(t.slipAngle);
+  CHECK(Tyres::scrubDrive(t) > 0.3f);
 }
 
 TEST_CASE("gravel_crunches_without_squeal") {

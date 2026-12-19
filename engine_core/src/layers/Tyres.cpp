@@ -36,11 +36,23 @@ void Tyres::tune(Res& r, float hz, float q) {
   r.b0 = (1.f - rad) * std::sqrt(1.f - 2.f * rad * std::cos(2.f * w) + rad * rad);
 }
 
+float Tyres::normSlip(const TyreContact& t) {
+  // slip normalised by the grip peak (slip ratio 0.12, slip angle 8.5°)
+  return std::max(std::fabs(t.slipRatio) / 0.12f, std::fabs(std::tan(t.slipAngle)) / 0.149f);
+}
+
+float Tyres::scrubDrive(const TyreContact& t) {
+  if (t.load <= 0.f || t.surface >= 2) return 0.f;
+  return smooth(1.f, 2.f, normSlip(t)) * smooth(1.f, 12.f, t.slipSpeed) * std::min(t.load / kFz0, 2.f);
+}
+
 float Tyres::squealDrive(const TyreContact& t) {
   if (t.load <= 0.f || t.surface >= 2) return 0.f;
-  // slip normalised by the grip peak (slip ratio 0.12, slip angle 8.5°)
-  const float n = std::max(std::fabs(t.slipRatio) / 0.12f, std::fabs(std::tan(t.slipAngle)) / 0.149f);
-  const float onset = smooth(0.75f, 1.25f, n), slide = 1.f - 0.6f * smooth(2.f, 5.f, n);
+  // sets in at the peak, not before it (prior: a tyre cornering hard but
+  // within its grip is near silent; the owner heard it squeal too readily
+  // with the onset at 0.75 of the peak)
+  const float n = normSlip(t);
+  const float onset = smooth(0.95f, 1.35f, n), slide = 1.f - 0.6f * smooth(2.f, 5.f, n);
   const float moving = smooth(0.5f, 2.f, t.slipSpeed);
   return onset * slide * moving * std::min(t.load / kFz0, 2.f);
 }
@@ -52,7 +64,7 @@ void Tyres::pre(const EngineState& s, Network&) {
     const TyreContact& t = s.tyres[i];
     const bool off = t.surface >= 2 && t.load > 0.f;
     const float sq = squealDrive(t);
-    const float sc = (t.surface < 2 && t.load > 0.f) ? smooth(1.f, 12.f, t.slipSpeed) * std::min(t.load / kFz0, 2.f) : 0.f;
+    const float sc = scrubDrive(t);
     const float of = off ? smooth(0.5f, 25.f, t.rollSpeed + t.slipSpeed) * std::min(t.load / kFz0, 2.f) : 0.f;
     w.sq += a * (sq - w.sq);
     w.sc += a * (sc - w.sc);

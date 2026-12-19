@@ -9,9 +9,11 @@ namespace es {
 // without one.
 //  - Squeal: tread-block stick-slip near and past the grip peak, a quasi-tonal
 //    line near 0.9 kHz (with weaker harmonics) that wanders with the slide.
-//    It sets in as the normalised slip reaches the peak (slip ratio 0.12 or slip
-//    angle 8.5°) and gives way to broadband scrub in a full slide.
-//  - Scrub: broadband sliding noise (above 300 Hz), with the slip speed.
+//    It sets in at the grip peak (slip ratio 0.12 or slip angle 8.5°), full a
+//    third past it, and gives way to broadband scrub in a full slide.
+//  - Scrub: broadband sliding noise (above 300 Hz), with the slip speed, once
+//    the tyre is past its peak: below it the patch mostly grips and the sliding
+//    at its trailing edge is the squeal's stick-slip, not a slide.
 //  - Grass and gravel: no squeal; a swish (grass) or crunch (gravel) with speed.
 // Levels are priors (A2): full squeal ~94 dB at 1 m per tyre at nominal load,
 // so four squealing tyres give ~83 dB at 7.5 m, near pass-by figures of
@@ -25,8 +27,11 @@ class Tyres : public Layer {
   float pointOut(int i) const override { return out_[i]; }
   RadiatorTap pointTap(int i) const override;
 
-  // the squeal's drive for a contact (0..1): exposed for tests
+  // the squeal's and the scrub's drives for a contact (0..1): exposed for tests
   static float squealDrive(const TyreContact&);
+  static float scrubDrive(const TyreContact&);
+  // slip as a share of the grip peak's (1 at the peak)
+  static float normSlip(const TyreContact&);
 
  private:
   struct Res { float b0 = 0, a1 = 0, a2 = 0, y1 = 0, y2 = 0; };
