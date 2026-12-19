@@ -115,3 +115,60 @@ TEST_CASE("combustion_output_level_sane") {
   CHECK(std::isfinite(r));
   CHECK(r > 0.05); CHECK(r < 200.0);
 }
+
+namespace {
+// The burn as the cylinder's pressure shows it: through the closed part of the
+// cycle P·V^γ is constant but for the heat released, so its rise from before
+// the spark to after the burn, as a fraction, is the mass fraction burned. Mean
+// crank angles (after firing TDC) of 10, 50 and 90% burned, over the cycles.
+struct Burn { float ca10, ca50, ca90; };
+Burn measureBurn(float rpm, float load) {
+  const EngineSpec e = test::i4();
+  Vehicle v(e, test::hatch(), FS);
+  v.reset(rpm, 0, true);
+  Controls c; c.forced = true; c.forcedRpm = rpm; c.forcedLoad = load;
+  v.setControls(c);
+  auto net = Network::build(e, test::exhaustI4(), FS, 2);
+  CombustionParams p; p.covIdle = p.covLoad = 0.f;  // the mean cycle
+  Combustion comb(e, FS, p);
+  const float fire0 = firingAngles(e)[0];
+  std::vector<std::pair<float, float>> cyc;  // (local angle, P·V^γ) through one closed cycle
+  float s10 = 0, s50 = 0, s90 = 0; int n = 0;
+  double prev = 0;
+  for (int i = 0; i < int(1.5f * FS); ++i) {
+    auto& s = v.step();
+    comb.pre(s, *net);
+    net->tick();
+    comb.post(s, *net);
+    double local = std::fmod(s.crankDeg - fire0 + 720.0 + 360.0, 720.0) - 360.0;  // -360..360, 0 at firing TDC
+    if (local < prev - 360.0 && cyc.size() > 10 && i > int(0.3f * FS)) {
+      // a cycle done: from -60 to +110 degrees
+      const float r0 = cyc.front().second, r1 = cyc.back().second;
+      auto at = [&](float f) {
+        for (size_t k = 1; k < cyc.size(); ++k)
+          if ((cyc[k].second - r0) / (r1 - r0) >= f) return cyc[k].first;
+        return cyc.back().first;
+      };
+      s10 += at(0.1f); s50 += at(0.5f); s90 += at(0.9f); ++n;
+    }
+    if (local < prev - 360.0) cyc.clear();
+    prev = local;
+    if (local > -60.0 && local < 110.0)
+      cyc.push_back({float(local), comb.cylinderPressure(0) * std::pow(cylinderVolume(e, float(local)), 1.3f)});
+  }
+  return {s10 / float(n), s50 / float(n), s90 / float(n)};
+}
+}  // namespace
+
+// The spark is at MBT: half the charge burned about 8 degrees after TDC (SAE
+// 2012-01-0902: 7-9). At medium speed the burn takes ~15 degrees to 10%, ~35 to
+// 90% from the spark (MIT 2.61 lecture 9); in crank degrees it lengthens about
+// as rpm^0.2 (more crank angle per unit time, offset by faster turbulent burning).
+TEST_CASE("burn_is_phased_at_mbt_and_lengthens_with_speed") {
+  const Burn lo = measureBurn(1000.f, 0.6f), mid = measureBurn(2000.f, 0.6f), hi = measureBurn(5000.f, 0.6f);
+  MESSAGE("10/50/90% burned (deg ATDC): 1000 rpm " << lo.ca10 << "/" << lo.ca50 << "/" << lo.ca90 << ", 2000 rpm "
+          << mid.ca10 << "/" << mid.ca50 << "/" << mid.ca90 << ", 5000 rpm " << hi.ca10 << "/" << hi.ca50 << "/" << hi.ca90);
+  for (const Burn& b : {lo, mid, hi}) CHECK(std::fabs(b.ca50 - 8.f) < 2.f);
+  CHECK(mid.ca90 - mid.ca10 == doctest::Approx(35.f - 15.f).epsilon(0.2));
+  CHECK((hi.ca90 - hi.ca10) / (lo.ca90 - lo.ca10) == doctest::Approx(std::pow(5.f, 0.2f)).epsilon(0.08));
+}

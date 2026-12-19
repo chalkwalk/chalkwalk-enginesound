@@ -5,7 +5,13 @@
 namespace es {
 namespace {
 constexpr float kAtm = 101325.f, kGamma = 1.3f;
-constexpr float kBurnDeg = 50.f;  // Wiebe burn duration
+// The burn (Wiebe, a = 5, m = 2: 10% burned at 0.276 of its length, 50% at
+// 0.518, 90% at 0.772). Its length in crank degrees: 10-90% takes ~20 degrees
+// at medium speed and part load (MIT 2.61 lecture 9: 0-10% ~15, 0-90% ~35),
+// so 40.3 degrees at 2000 rpm, growing about as rpm^0.2 (same source). The
+// spark is at MBT: 50% burned 8 degrees after TDC (SAE 2012-01-0902: 7-9).
+constexpr float kBurnRefDeg = 40.3f, kBurnRefRpm = 2000.f, kCa50 = 8.f, kWiebe50 = 0.518f;
+float burnDegrees(float rpm) { return kBurnRefDeg * std::pow(std::max(rpm, 300.f) / kBurnRefRpm, 0.2f); }
 float wiebe(float x) {            // mass fraction burned, x in [0,1]
   x = std::min(std::max(x, 0.f), 1.f);
   return 1.f - std::exp(-5.f * x * x * x);
@@ -61,7 +67,13 @@ void Combustion::pre(const EngineState& s, Network& net) {
       k.fueled = !s.fuelCut && s.running;
       // heat released in proportion to the engine's full-load bmep (its charge)
       k.burnScale = k.fueled ? std::max(0.f, 3.0f * (e_.peakBmep / 1.1e6f) * (1.f + cov * gauss())) : 0.f;
-      k.burnStart = -8.f + 0.5f * gauss();
+      // the spark at MBT for this speed; each cycle's flame grows faster or
+      // slower (early flame development varies most: MIT 2.61 lecture 10), so
+      // the slow cycles also burn late. Prior: its spread is twice the burn
+      // strength's (cycle variation 8% at idle: CA50 spread ~3 degrees).
+      const float burn = burnDegrees(s.rpm);
+      k.burnStart = kCa50 - kWiebe50 * burn;
+      k.burnDeg = burn * std::max(0.5f, 1.f + 2.f * cov * gauss());
     }
     if (local < k.prevLocal - 360.0) {
       // firing TDC
@@ -77,7 +89,7 @@ void Combustion::pre(const EngineState& s, Network& net) {
     if (lift <= 0.f && th < e_.valves.evoDeg) {
       // closed: compression is already in Pc; polytropic expansion + burn
       const float motored = k.Pc * std::pow(vTdc / V, kGamma);
-      k.P = motored * (1.f + k.burnScale * wiebe((th - k.burnStart) / kBurnDeg));
+      k.P = motored * (1.f + k.burnScale * wiebe((th - k.burnStart) / k.burnDeg));
     } else if (lift > 0.f) {
       if (!k.open) {
         k.open = true;
@@ -120,7 +132,7 @@ void Combustion::pre(const EngineState& s, Network& net) {
       } else {
         // compression; the burn starts before TDC (burnStart < 0)
         k.P = k.Pivc * std::pow(vIvc / V, kGamma) *
-              (1.f + k.burnScale * wiebe((th - 720.f - k.burnStart) / kBurnDeg));
+              (1.f + k.burnScale * wiebe((th - 720.f - k.burnStart) / k.burnDeg));
       }
       net.setValve(c, 0.f, 0.f);
     }

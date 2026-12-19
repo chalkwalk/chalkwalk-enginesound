@@ -43,7 +43,7 @@ class Combustion : public Layer {
     double prevLocal = 0;
     float P = 101325.f;     // absolute in-cylinder pressure
     float V = 0;
-    float burnScale = 1, burnStart = 0;
+    float burnScale = 1, burnStart = 0, burnDeg = 40.f;
     float Pc = 0;           // compression reference: pressure at TDC, motored
     float Pivc = 101325.f;  // pressure when the inlet valve closed
     bool fueled = true, open = false;
