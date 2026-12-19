@@ -1,0 +1,165 @@
+#include "es/PresetIO.h"
+#include <nlohmann/json.hpp>
+
+namespace es {
+using json = nlohmann::json;
+
+NLOHMANN_JSON_SERIALIZE_ENUM(Layout, {{Layout::Inline, "inline"}, {Layout::V, "v"},
+                                      {Layout::Flat, "flat"}, {Layout::Single, "single"}})
+NLOHMANN_JSON_SERIALIZE_ENUM(Collector, {{Collector::FourIntoOne, "all_into_one"},
+                                         {Collector::FourTwoOne, "four_two_one"},
+                                         {Collector::PerBank, "per_bank"}})
+NLOHMANN_JSON_SERIALIZE_ENUM(Crossover, {{Crossover::None, "none"}, {Crossover::HPipe, "h_pipe"},
+                                         {Crossover::XPipe, "x_pipe"}})
+NLOHMANN_JSON_SERIALIZE_ENUM(Muffler, {{Muffler::StraightThrough, "straight_through"},
+                                       {Muffler::Chambered, "chambered"},
+                                       {Muffler::TurboStyle, "turbo"}})
+
+static json pipe(const PipeSpec& p) { return {{"length", p.length}, {"diameter", p.diameter}}; }
+static PipeSpec pipe(const json& j, PipeSpec d) {
+  if (!j.is_object()) return d;
+  return {j.value("length", d.length), j.value("diameter", d.diameter)};
+}
+
+std::string serializeConfig(const CarConfig& c) {
+  const auto& e = c.engine;
+  const auto& x = c.exhaust;
+  json heads = json::array();
+  for (auto& h : x.headers) heads.push_back(pipe(h));
+  json j = {
+      {"name", c.name},
+      {"engine",
+       {{"layout", e.layout}, {"cylinders", e.cylinders}, {"bankAngleDeg", e.bankAngleDeg},
+        {"crankPinDeg", e.crankPinDeg}, {"firingOrder", e.firingOrder}, {"bank", e.bank},
+        {"bore", e.bore}, {"stroke", e.stroke}, {"conRod", e.conRod},
+        {"compressionRatio", e.compressionRatio},
+        {"valves", {{"evo", e.valves.evoDeg}, {"evc", e.valves.evcDeg}, {"ivo", e.valves.ivoDeg}, {"ivc", e.valves.ivcDeg}}},
+        {"redlineRpm", e.redlineRpm}, {"idleRpm", e.idleRpm}, {"inertia", e.inertia}, {"peakBmep", e.peakBmep}}},
+      {"exhaust",
+       {{"headers", heads}, {"collector", x.collector}, {"crossover", x.crossover},
+        {"secondary", pipe(x.secondary)}, {"midPipe", pipe(x.midPipe)}, {"crossPipe", pipe(x.crossPipe)},
+        {"cat", x.cat}, {"catBody", pipe(x.catBody)}, {"resonator", x.resonator}, {"muffler", x.muffler},
+        {"mufflerVolume", x.mufflerVolume}, {"mufflerLength", x.mufflerLength}, {"outlets", x.outlets},
+        {"tailpipe", pipe(x.tailpipe)}}},
+      {"intake",
+       {{"runner", pipe(c.intake.runner)}, {"plenumVolume", c.intake.plenumVolume},
+        {"throttleDiameter", c.intake.throttleDiameter}, {"duct", pipe(c.intake.duct)},
+        {"airboxVolume", c.intake.airboxVolume}, {"snorkel", pipe(c.intake.snorkel)}}},
+      {"car",
+       {{"gearRatios", c.car.gearRatios}, {"finalDrive", c.car.finalDrive}, {"wheelRadius", c.car.wheelRadius},
+        {"mass", c.car.mass}, {"cdA", c.car.cdA}, {"rollCoeff", c.car.rollCoeff},
+        {"brakeTorqueMax", c.car.brakeTorqueMax}}},
+      {"combustion",
+       {{"covIdle", c.combustion.covIdle}, {"covLoad", c.combustion.covLoad},
+        {"afterfire", c.combustion.afterfire}, {"richness", c.combustion.richness},
+        {"noise", c.combustion.noise}, {"seed", c.combustion.seed}}},
+      {"turbo",
+       {{"fitted", c.turbo.fitted}, {"compressorDiameter", c.turbo.compressorDiameter},
+        {"turbineAR", c.turbo.turbineAR}, {"mainBlades", c.turbo.mainBlades},
+        {"splitterBlades", c.turbo.splitterBlades}, {"wastegateBoostPa", c.turbo.wastegateBoostPa},
+        {"blowOffValve", c.turbo.blowOffValve}}}};
+  return j.dump(2);
+}
+
+std::optional<CarConfig> parseConfig(std::string_view text, std::string* err) {
+  auto fail = [&](const std::string& m) -> std::optional<CarConfig> { if (err) *err = m; return std::nullopt; };
+  json j = json::parse(text, nullptr, false);
+  if (j.is_discarded() || !j.is_object()) return fail("not valid JSON");
+  try {
+    CarConfig c;
+    c.name = j.value("name", std::string("unnamed"));
+    if (!j.contains("engine")) return fail("missing \"engine\"");
+    const json& je = j["engine"];
+    for (const char* k : {"cylinders", "crankPinDeg", "firingOrder"})
+      if (!je.contains(k)) return fail(std::string("engine: missing \"") + k + "\"");
+    auto& e = c.engine;
+    e.layout = je.value("layout", Layout::Inline);
+    e.cylinders = je["cylinders"].get<int>();
+    e.bankAngleDeg = je.value("bankAngleDeg", 0.f);
+    e.crankPinDeg = je["crankPinDeg"].get<std::vector<float>>();
+    e.firingOrder = je["firingOrder"].get<std::vector<int>>();
+    e.bank = je.value("bank", std::vector<int>(e.cylinders, 0));
+    e.bore = je.value("bore", e.bore); e.stroke = je.value("stroke", e.stroke);
+    e.conRod = je.value("conRod", e.conRod); e.compressionRatio = je.value("compressionRatio", e.compressionRatio);
+    if (je.contains("valves")) {
+      const json& v = je["valves"];
+      e.valves.evoDeg = v.value("evo", e.valves.evoDeg); e.valves.evcDeg = v.value("evc", e.valves.evcDeg);
+      e.valves.ivoDeg = v.value("ivo", e.valves.ivoDeg); e.valves.ivcDeg = v.value("ivc", e.valves.ivcDeg);
+    }
+    e.redlineRpm = je.value("redlineRpm", e.redlineRpm); e.idleRpm = je.value("idleRpm", e.idleRpm);
+    e.inertia = je.value("inertia", e.inertia);
+    e.peakBmep = je.value("peakBmep", e.peakBmep);
+    if (e.peakBmep < 3e5f || e.peakBmep > 3e6f) return fail("engine: peakBmep out of range (0.3-3 MPa)");
+    if (e.cylinders < 1 || e.cylinders > 16) return fail("engine: cylinders must be 1..16");
+    if ((int)e.crankPinDeg.size() != e.cylinders || (int)e.firingOrder.size() != e.cylinders ||
+        (int)e.bank.size() != e.cylinders)
+      return fail("engine: crankPinDeg, firingOrder and bank need one entry per cylinder");
+    for (int o : e.firingOrder) if (o < 1 || o > e.cylinders) return fail("engine: firing order names a cylinder that does not exist");
+    if (firingAngles(e).empty()) return fail("engine: this firing order cannot be realised by the crank geometry");
+    if (e.bore <= 0 || e.stroke <= 0 || e.conRod <= 0.5f * e.stroke || e.compressionRatio <= 1.5f)
+      return fail("engine: bore, stroke, rod and compression ratio must be physical");
+    if (e.redlineRpm <= e.idleRpm || e.idleRpm < 200) return fail("engine: idle and redline out of range");
+
+    auto& x = c.exhaust;
+    const json jx = j.value("exhaust", json::object());
+    if (jx.contains("headers"))
+      for (auto& h : jx["headers"]) x.headers.push_back(pipe(h, {0.5f, 0.04f}));
+    if (x.headers.empty()) x.headers.assign(e.cylinders, {0.5f, 0.04f});
+    if ((int)x.headers.size() != e.cylinders) return fail("exhaust: need one header per cylinder");
+    x.collector = jx.value("collector", x.collector); x.crossover = jx.value("crossover", x.crossover);
+    x.secondary = pipe(jx.value("secondary", json()), x.secondary);
+    x.midPipe = pipe(jx.value("midPipe", json()), x.midPipe);
+    x.crossPipe = pipe(jx.value("crossPipe", json()), x.crossPipe);
+    x.cat = jx.value("cat", x.cat); x.catBody = pipe(jx.value("catBody", json()), x.catBody);
+    x.resonator = jx.value("resonator", x.resonator); x.muffler = jx.value("muffler", x.muffler);
+    x.mufflerVolume = jx.value("mufflerVolume", x.mufflerVolume);
+    x.mufflerLength = jx.value("mufflerLength", x.mufflerLength);
+    x.outlets = jx.value("outlets", x.outlets); x.tailpipe = pipe(jx.value("tailpipe", json()), x.tailpipe);
+    if (x.outlets < 1 || x.outlets > 2) return fail("exhaust: outlets must be 1 or 2");
+
+    c.intake = defaultIntake(e);
+    if (j.contains("intake")) {
+      const json& ji = j["intake"];
+      auto& in = c.intake;
+      in.runner = pipe(ji.value("runner", json()), in.runner);
+      in.plenumVolume = ji.value("plenumVolume", in.plenumVolume);
+      in.throttleDiameter = ji.value("throttleDiameter", in.throttleDiameter);
+      in.duct = pipe(ji.value("duct", json()), in.duct);
+      in.airboxVolume = ji.value("airboxVolume", in.airboxVolume);
+      in.snorkel = pipe(ji.value("snorkel", json()), in.snorkel);
+      if (in.plenumVolume <= 0 || in.airboxVolume <= 0 || in.throttleDiameter <= 0 || in.runner.diameter <= 0)
+        return fail("intake: volumes and diameters must be positive");
+    }
+
+    const json jc = j.value("car", json::object());
+    c.car.gearRatios = jc.value("gearRatios", c.car.gearRatios);
+    c.car.finalDrive = jc.value("finalDrive", c.car.finalDrive);
+    c.car.wheelRadius = jc.value("wheelRadius", c.car.wheelRadius);
+    c.car.mass = jc.value("mass", c.car.mass); c.car.cdA = jc.value("cdA", c.car.cdA);
+    c.car.rollCoeff = jc.value("rollCoeff", c.car.rollCoeff);
+    c.car.brakeTorqueMax = jc.value("brakeTorqueMax", c.car.brakeTorqueMax);
+    if (c.car.gearRatios.empty()) return fail("car: need at least one gear");
+
+    const json jb = j.value("combustion", json::object());
+    c.combustion.covIdle = jb.value("covIdle", c.combustion.covIdle);
+    c.combustion.covLoad = jb.value("covLoad", c.combustion.covLoad);
+    c.combustion.afterfire = jb.value("afterfire", c.combustion.afterfire);
+    c.combustion.richness = jb.value("richness", c.combustion.richness);
+    c.combustion.noise = jb.value("noise", c.combustion.noise);
+    c.combustion.seed = jb.value("seed", c.combustion.seed);
+
+    const json jt = j.value("turbo", json::object());
+    c.turbo.fitted = jt.value("fitted", c.turbo.fitted);
+    c.turbo.compressorDiameter = jt.value("compressorDiameter", c.turbo.compressorDiameter);
+    c.turbo.turbineAR = jt.value("turbineAR", c.turbo.turbineAR);
+    c.turbo.mainBlades = jt.value("mainBlades", c.turbo.mainBlades);
+    c.turbo.splitterBlades = jt.value("splitterBlades", c.turbo.splitterBlades);
+    c.turbo.wastegateBoostPa = jt.value("wastegateBoostPa", c.turbo.wastegateBoostPa);
+    c.turbo.blowOffValve = jt.value("blowOffValve", c.turbo.blowOffValve);
+    return c;
+  } catch (const std::exception& ex) {
+    return fail(std::string("bad value: ") + ex.what());
+  }
+}
+
+}  // namespace es

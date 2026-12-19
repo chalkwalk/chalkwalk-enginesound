@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>engine_sound</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0f0f14; color: #ddd; font: 14px system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; outline: none; }
+  #bar { position: fixed; right: 12px; bottom: 10px; opacity: .85; }
+  #bar label { cursor: pointer; padding: 4px 8px; border: 1px solid #556; border-radius: 4px; background: #1d1d28; }
+  #msg { position: fixed; left: 0; right: 0; top: 40%; text-align: center; font-size: 18px; }
+  #drop { position: fixed; inset: 0; display: none; background: rgba(60,90,160,.25); border: 3px dashed #8af; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<div id="msg">loading…</div>
+<div id="drop"></div>
+<div id="bar"><label>Load reference (WAV + optional .rpm.csv)<input id="file" type="file" multiple accept=".wav,.csv" hidden></label></div>
+<script>
+  const msg = document.getElementById('msg');
+  if (!self.crossOriginIsolated) msg.textContent = 'This page must be served with cross-origin isolation (run tools/serve-local).';
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    onRuntimeInitialized() { msg.style.display = 'none'; document.getElementById('canvas').focus(); },
+    print: t => console.log(t), printErr: t => console.error(t),
+  };
+  async function loadFiles(files) {
+    const list = Array.from(files);
+    const wav = list.find(f => /\.wav$/i.test(f.name));
+    if (!wav) return;
+    const csvFile = list.find(f => /\.csv$/i.test(f.name));
+    const bytes = new Uint8Array(await wav.arrayBuffer());
+    const csv = csvFile ? await csvFile.text() : '';
+    const p = Module._malloc(bytes.length);
+    Module.HEAPU8.set(bytes, p);
+    Module.ccall('es_load_reference', null, ['string', 'number', 'number', 'string'], [wav.name, p, bytes.length, csv]);
+    Module._free(p);
+  }
+  document.getElementById('file').addEventListener('change', e => loadFiles(e.target.files));
+  const drop = document.getElementById('drop');
+  addEventListener('dragover', e => { e.preventDefault(); drop.style.display = 'block'; });
+  addEventListener('dragleave', e => { if (e.target === drop) drop.style.display = 'none'; });
+  addEventListener('drop', e => { e.preventDefault(); drop.style.display = 'none'; loadFiles(e.dataTransfer.files); });
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

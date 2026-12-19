@@ -1,0 +1,92 @@
+{
+  "name": "Single cylinder",
+  "engine": {
+    "layout": "single",
+    "cylinders": 1,
+    "bankAngleDeg": 0,
+    "crankPinDeg": [
+      0
+    ],
+    "firingOrder": [
+      1
+    ],
+    "bank": [
+      0
+    ],
+    "bore": 0.105,
+    "stroke": 0.08,
+    "conRod": 0.15,
+    "compressionRatio": 11.0,
+    "valves": {
+      "evo": 130,
+      "evc": 370,
+      "ivo": 350,
+      "ivc": 590
+    },
+    "redlineRpm": 8000,
+    "idleRpm": 1200,
+    "inertia": 0.05,
+    "peakBmep": 1300000
+  },
+  "exhaust": {
+    "headers": [
+      {
+        "length": 0.9,
+        "diameter": 0.045
+      }
+    ],
+    "collector": "all_into_one",
+    "crossover": "none",
+    "secondary": {
+      "length": 0.35,
+      "diameter": 0.048
+    },
+    "midPipe": {
+      "length": 0.3,
+      "diameter": 0.045
+    },
+    "crossPipe": {
+      "length": 0.25,
+      "diameter": 0.05
+    },
+    "cat": false,
+    "catBody": {
+      "length": 0.15,
+      "diameter": 0.11
+    },
+    "resonator": false,
+    "muffler": "straight_through",
+    "mufflerVolume": 0.018,
+    "mufflerLength": 0.45,
+    "outlets": 1,
+    "tailpipe": {
+      "length": 0.5,
+      "diameter": 0.05
+    }
+  },
+  "car": {
+    "gearRatios": [
+      2.8,
+      2.01,
+      1.45,
+      1.04
+    ],
+    "finalDrive": 6.0,
+    "wheelRadius": 0.32,
+    "mass": 320,
+    "cdA": 0.5,
+    "rollCoeff": 0.015,
+    "brakeTorqueMax": 1200
+  },
+  "combustion": {
+    "covIdle": 0.08,
+    "covLoad": 0.02,
+    "afterfire": false,
+    "richness": 0.5,
+    "noise": 1.0,
+    "seed": 1
+  },
+  "turbo": {
+    "fitted": false
+  }
+}

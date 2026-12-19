@@ -1,0 +1,5 @@
+{"duration": 7, "events": [
+  {"t": 0, "throttle": 0, "gear": 0},
+  {"t": 1.0, "throttle": 0}, {"t": 1.05, "throttle": 1}, {"t": 1.6, "throttle": 1}, {"t": 1.65, "throttle": 0},
+  {"t": 3.0, "throttle": 0}, {"t": 3.05, "throttle": 1}, {"t": 4.2, "throttle": 1}, {"t": 4.25, "throttle": 0}
+]}

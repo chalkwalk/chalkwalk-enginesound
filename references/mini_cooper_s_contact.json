@@ -1,0 +1,16 @@
+{
+  "id": 669622,
+  "user": "TheLittleCrow",
+  "licence": "CC0",
+  "car": "Mini Cooper S (2019), turbo I4",
+  "layout": "inline",
+  "cylinders": 4,
+  "situation": "free_rev",
+  "mic": "contact mics: L chassis, R engine block",
+  "notes": "structure-borne; useful for the engine-block layer (DESIGN \u00a76.4)",
+  "preset": "i4_na",
+  "url": "https://cdn.freesound.org/previews/669/669622_5672786-hq.mp3",
+  "page": "https://freesound.org/s/669622/",
+  "format": "Freesound HQ preview (MP3 ~128 kbps); the original needs a login",
+  "tracking": "rpm_track unverified; stereo contact mics mixed to mono by fetch_refs"
+}

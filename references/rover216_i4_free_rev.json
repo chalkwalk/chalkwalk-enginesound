@@ -1,0 +1,16 @@
+{
+  "id": 106553,
+  "user": "Tomlija",
+  "licence": "CC-BY-3.0",
+  "car": "Rover 216 GSi (1993)",
+  "layout": "inline",
+  "cylinders": 4,
+  "situation": "free_rev",
+  "mic": "engine bay, bonnet up",
+  "notes": "revving up to 7000 rpm in neutral",
+  "preset": "i4_na",
+  "url": "https://cdn.freesound.org/previews/106/106553_1163166-hq.mp3",
+  "page": "https://freesound.org/s/106553/",
+  "format": "Freesound HQ preview (MP3 ~128 kbps); the original needs a login",
+  "tracking": "rpm_track checked by eye against the spectrogram 2026-12-18: good during revs, meaningless after engine off (~21 s)"
+}

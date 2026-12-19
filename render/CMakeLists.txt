@@ -1,0 +1,7 @@
+add_library(es_render_lib STATIC Render.cpp)
+target_include_directories(es_render_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(es_render_lib PUBLIC es::core es::io)
+add_executable(es-render main.cpp)
+target_link_libraries(es-render PRIVATE es_render_lib)
+add_executable(es-netir netir.cpp)
+target_link_libraries(es-netir PRIVATE es::core es::io)

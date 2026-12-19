@@ -1,0 +1,128 @@
+{
+  "name": "V6 60\u00b0, dual exhaust",
+  "engine": {
+    "layout": "v",
+    "cylinders": 6,
+    "bankAngleDeg": 60,
+    "crankPinDeg": [
+      30.0,
+      210.0,
+      150.0,
+      330.0,
+      270.0,
+      90.0
+    ],
+    "firingOrder": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "bank": [
+      0,
+      1,
+      0,
+      1,
+      0,
+      1
+    ],
+    "bore": 0.093,
+    "stroke": 0.0858,
+    "conRod": 0.15,
+    "compressionRatio": 10.5,
+    "valves": {
+      "evo": 130,
+      "evc": 370,
+      "ivo": 350,
+      "ivc": 590
+    },
+    "redlineRpm": 6800,
+    "idleRpm": 750,
+    "inertia": 0.2
+  },
+  "exhaust": {
+    "headers": [
+      {
+        "length": 0.5,
+        "diameter": 0.04
+      },
+      {
+        "length": 0.5,
+        "diameter": 0.04
+      },
+      {
+        "length": 0.5,
+        "diameter": 0.04
+      },
+      {
+        "length": 0.5,
+        "diameter": 0.04
+      },
+      {
+        "length": 0.5,
+        "diameter": 0.04
+      },
+      {
+        "length": 0.5,
+        "diameter": 0.04
+      }
+    ],
+    "collector": "per_bank",
+    "crossover": "none",
+    "secondary": {
+      "length": 0.35,
+      "diameter": 0.048
+    },
+    "midPipe": {
+      "length": 1.4,
+      "diameter": 0.055
+    },
+    "crossPipe": {
+      "length": 0.25,
+      "diameter": 0.05
+    },
+    "cat": true,
+    "catBody": {
+      "length": 0.15,
+      "diameter": 0.11
+    },
+    "resonator": true,
+    "muffler": "chambered",
+    "mufflerVolume": 0.018,
+    "mufflerLength": 0.45,
+    "outlets": 2,
+    "tailpipe": {
+      "length": 0.5,
+      "diameter": 0.055
+    }
+  },
+  "car": {
+    "gearRatios": [
+      3.2,
+      2.1,
+      1.5,
+      1.2,
+      1.0,
+      0.85
+    ],
+    "finalDrive": 3.7,
+    "wheelRadius": 0.33,
+    "mass": 1500,
+    "cdA": 0.62,
+    "rollCoeff": 0.012,
+    "brakeTorqueMax": 4000
+  },
+  "combustion": {
+    "covIdle": 0.08,
+    "covLoad": 0.02,
+    "afterfire": false,
+    "richness": 0.5,
+    "noise": 1.0,
+    "seed": 1
+  },
+  "turbo": {
+    "fitted": false
+  }
+}

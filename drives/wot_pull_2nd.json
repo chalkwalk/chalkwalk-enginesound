@@ -1,0 +1,11 @@
+{"duration": 9, "events": [
+  {"t": 0, "throttle": 0, "gear": 0, "clutch": 1},
+  {"t": 0.5, "gear": 1, "clutch": 0, "throttle": 0},
+  {"t": 1.0, "gear": 1, "clutch": 0, "throttle": 0.3},
+  {"t": 2.2, "gear": 1, "clutch": 1, "throttle": 0.6},
+  {"t": 3.0, "gear": 1, "clutch": 1, "throttle": 0.6},
+  {"t": 3.1, "gear": 1, "clutch": 0, "throttle": 0},
+  {"t": 3.4, "gear": 2, "clutch": 0, "throttle": 0},
+  {"t": 3.7, "gear": 2, "clutch": 1, "throttle": 1},
+  {"t": 9.0, "gear": 2, "clutch": 1, "throttle": 1}
+]}

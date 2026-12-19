@@ -1,0 +1,85 @@
+#pragma once
+#include "es/EngineCore.h"
+#include "es/TurboModel.h"
+#include "es/EngineSpec.h"
+#include <vector>
+
+namespace es {
+
+struct CarSpec {
+  std::vector<float> gearRatios{3.6f, 2.1f, 1.4f, 1.0f, 0.8f};
+  float finalDrive = 4.1f, wheelRadius = 0.31f, mass = 1250.f;
+  float cdA = 0.65f, rollCoeff = 0.012f, brakeTorqueMax = 3000.f;  // brake: N·m at wheels
+};
+
+// One tyre's contact, from an outside physics (the race test bed), for the
+// tyre sound layer. surface: 0 tarmac, 1 kerb, 2 grass, 3 gravel.
+struct TyreContact {
+  float slipSpeed = 0;   // m/s of sliding at the contact patch
+  float slipRatio = 0, slipAngle = 0;  // -, rad
+  float load = 0;        // N
+  float rollSpeed = 0;   // m/s of the contact patch along the road
+  int surface = 0;
+};
+
+struct Controls {
+  float throttle = 0, brake = 0, clutch = 1;  // clutch 1 = engaged (pedal up)
+  int gear = 0;                               // 0 = neutral
+  bool starter = false;
+  bool forced = false;                        // bypass dynamics: drive rpm/load directly
+  float forcedRpm = 0, forcedLoad = 0;
+  // follow an outside driveline (the race test bed): crank speed and road speed
+  // come from its physics; throttle and gear are taken as given; air, fuel cut and
+  // turbo still run here
+  bool external = false;
+  float externalRpm = 0, externalSpeedMs = 0;
+  TyreContact tyres[4];  // FL, FR, RL, RR (external mode only)
+};
+
+// Per-sample snapshot of the engine, read by every sound layer.
+struct EngineState {
+  double crankDeg = 0;   // 0..720
+  float rpm = 0, omega = 0;
+  // the crank's instantaneous speed: omega (the cycle mean, from the
+  // driveline) plus the ripple each firing and compression puts on it
+  float crankOmega = 0;
+  float load = 0;        // trapped charge relative to atmospheric (>1 with boost)
+  float manifoldPa = 101325, throttle = 0, torqueNm = 0;
+  bool fuelCut = false, running = false;
+  int gear = 0;
+  float inputShaftOmega = 0, outputShaftOmega = 0, speedMs = 0;
+  // turbo (DESIGN §6.3); zero without one
+  float turboRpm = 0, boostPa = 0, turbineInPa = 0;
+  TurboState turbo;
+  // tyres, from an outside physics (zero without one)
+  TyreContact tyres[4];
+};
+
+class Vehicle {
+ public:
+  Vehicle(const EngineSpec&, const CarSpec&, float sampleRate, const TurboSpec& = {});
+  void reset(float rpm, float speedMs, bool running, int gear = 0);
+  void setControls(const Controls& c) { ctl_ = c; }
+  const EngineState& step();
+  const EngineState& state() const { return s_; }
+  float peakTorque() const { return peakTorque_; }
+  // the crank's instantaneous torque from gas pressure and reciprocating
+  // inertia (Combustion::crankTorque, one sample late): its ripple about
+  // the cycle mean turns the crank unevenly
+  void setCrankTorque(float t) { crankTorque_ = t; }
+
+ private:
+  float wotBmep(float rpm) const { return core_.wotBmep(rpm); }
+  EngineSpec e_;
+  CarSpec car_;
+  float dt_, vd_, peakTorque_, clutchTorque_ = 0;
+  Controls ctl_;
+  EngineState s_;
+  EngineCore core_;
+  bool locked_ = false;
+  float crankTorque_ = 0, torqueMean_ = 0, ripple_ = 0;  // N·m, N·m, rad/s
+  TurboModel turbo_;
+  void stepTurbo();
+};
+
+}  // namespace es

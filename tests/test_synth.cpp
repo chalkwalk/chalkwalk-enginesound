@@ -1,0 +1,100 @@
+#include <doctest/doctest.h>
+#include "TestConfigs.h"
+#include "es/Synth.h"
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdlib>
+#include <new>
+#include <vector>
+
+using namespace es;
+static constexpr float FS = 48000.f;
+
+// Allocation counter for no_alloc_in_process (counts every global new).
+static std::atomic<long> gAllocs{0};
+void* operator new(std::size_t n) {
+  gAllocs.fetch_add(1, std::memory_order_relaxed);
+  if (void* p = std::malloc(n ? n : 1)) return p;
+  throw std::bad_alloc();
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+
+static void block(Synth& s, std::vector<float>& L, std::vector<float>& R, int n = 256) {
+  L.resize(n); R.resize(n);
+  s.process(L.data(), R.data(), n);
+}
+
+TEST_CASE("master_output_bounded") {
+  Synth s(FS);
+  auto cfg = test::config(test::v12(), test::exhaustV12());
+  cfg->combustion.afterfire = true; cfg->combustion.richness = 1.f;
+  s.requestConfig(cfg); s.pollConfig();
+  std::vector<float> L, R;
+  float peak = 0;
+  for (int b = 0; b < int(10 * FS / 256); ++b) {
+    Controls c; c.throttle = (b / 150) % 2 ? 0.f : 1.f; c.gear = 1 + std::min(4, b / 400);
+    s.setControls(c);
+    block(s, L, R);
+    for (int i = 0; i < 256; ++i) peak = std::max({peak, std::fabs(L[i]), std::fabs(R[i])});
+  }
+  CHECK(peak <= 1.0f);
+  CHECK(peak > 0.01f);
+}
+
+TEST_CASE("spec_swap_is_click_free") {
+  Synth s(FS);
+  auto cfg = test::config(test::i4(), test::exhaustI4());
+  s.requestConfig(cfg); s.pollConfig();
+  Controls c; c.forced = true; c.forcedRpm = 3000; c.forcedLoad = 0.7f;
+  s.setControls(c);
+  std::vector<float> L, R, hist;
+  for (int b = 0; b < int(1.0f * FS / 256); ++b) { block(s, L, R); hist.insert(hist.end(), L.begin(), L.end()); }
+  auto cfg2 = std::make_shared<CarConfig>(*cfg);
+  for (auto& h : cfg2->exhaust.headers) h.length *= 1.2f;
+  s.requestConfig(cfg2); s.pollConfig();
+  std::vector<float> fade;
+  for (int b = 0; b < int(0.1f * FS / 256); ++b) { block(s, L, R); fade.insert(fade.end(), L.begin(), L.end()); }
+  auto maxStep = [](const std::vector<float>& x, size_t a, size_t b) {
+    float m = 0; for (size_t i = a + 1; i < b; ++i) m = std::max(m, std::fabs(x[i] - x[i - 1])); return m; };
+  float before = maxStep(hist, hist.size() - size_t(0.1f * FS), hist.size());
+  float during = maxStep(fade, 0, fade.size());
+  CHECK(during <= 1.5f * before);
+}
+
+TEST_CASE("no_alloc_in_process") {
+  Synth s(FS);
+  s.requestConfig(test::config(test::v8cross(), test::exhaustV8())); s.pollConfig();
+  std::vector<float> L(256), R(256);
+  s.process(L.data(), R.data(), 256);  // swap-in happens here
+  long before = gAllocs.load();
+  for (int i = 0; i < 1000; ++i) s.process(L.data(), R.data(), 256);
+  CHECK(gAllocs.load() == before);
+}
+
+TEST_CASE("solo_and_mute") {
+  Synth s(FS);
+  s.requestConfig(test::config(test::i4(), test::exhaustI4())); s.pollConfig();
+  Controls c; c.forced = true; c.forcedRpm = 3000; c.forcedLoad = 0.8f;
+  s.setControls(c);
+  std::vector<float> L, R;
+  for (int b = 0; b < 100; ++b) block(s, L, R);
+  LayerControl lc; lc.muted = true;
+  for (int i = 0; i < Synth::layerCount(); ++i) s.setLayer(i, lc);
+  for (int b = 0; b < int(1.5f * FS / 256); ++b) block(s, L, R);
+  double e = 0; for (float v : L) e += v * v;
+  double db = 10 * std::log10(e / L.size() + 1e-30);
+  CHECK(db < -80.0);
+}
+
+TEST_CASE("meters_report_cpu") {
+  Synth s(FS);
+  s.requestConfig(test::config(test::i4(), test::exhaustI4())); s.pollConfig();
+  std::vector<float> L, R;
+  block(s, L, R);
+  Meters m;
+  REQUIRE(s.readMeters(m));
+  CHECK(m.layerMicros[0] > 0);
+  CHECK(m.networkMicros > 0);
+}

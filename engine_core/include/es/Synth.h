@@ -1,0 +1,69 @@
+#pragma once
+#include "es/CarConfig.h"
+#include "es/Handoff.h"
+#include "es/Layer.h"
+#include "es/Listener.h"
+#include "es/Network.h"
+#include <atomic>
+#include <memory>
+#include <mutex>
+#include <vector>
+
+namespace es {
+
+constexpr int kMaxLayers = 8;
+
+struct Meters {
+  EngineState state;
+  float peakL = 0, peakR = 0;
+  double layerMicros[kMaxLayers] = {};
+  double networkMicros = 0, blockMicros = 0;
+  int layerCount = 0, clampedPipes = 0;
+  float headerK = 0;
+};
+
+struct LayerControl { bool muted = false, solo = false; float level = 1.f; };
+
+// Top level. Controls, layer switches and meters cross threads lock-free.
+// A new config is built off the audio thread (pollConfig) and swapped in with
+// a 50 ms crossfade; the old instance is freed off the audio thread too.
+class Synth {
+ public:
+  explicit Synth(float fs, int oversample = 2);
+  ~Synth();
+  void requestConfig(std::shared_ptr<const CarConfig>);  // any non-RT thread
+  void pollConfig();                                     // non-RT: build pending, free retired
+  void setControls(const Controls& c) { controls_.write(c); }
+  void setListener(ListenerPos p) { listener_.store(int(p)); }
+  void setLayer(int i, const LayerControl& c);
+  void setMasterGain(float g) { masterGain_.store(g); }
+  void process(float* L, float* R, int n);               // RT thread
+  bool readMeters(Meters& m) { return meters_.read(m); }
+  static int layerCount() { return 5; }  // combustion, block, intake, turbo, tyres
+  static const char* layerName(int i);
+  bool ready() const { return current_ != nullptr || incoming_.load() != nullptr; }
+
+ private:
+  struct Instance;
+  void runInstance(Instance&, float* L, float* R, int n, const Controls&, Meters&);
+  float fs_;
+  int os_;
+  TripleBuffer<Controls> controls_;
+  TripleBuffer<Meters> meters_;
+  TripleBuffer<EngineState> swapState_;  // read only by pollConfig
+  EngineState lastState_;
+  std::atomic<int> listener_{0};
+  std::atomic<float> masterGain_{0.3f};
+  LayerControl layerCtl_[kMaxLayers];
+  std::atomic<unsigned> layerSeq_{0};
+  std::mutex pendingMu_;  // guards pending_ (non-RT side only)
+  std::shared_ptr<const CarConfig> pending_;
+  std::atomic<Instance*> incoming_{nullptr}, retired_{nullptr};
+  Instance* current_ = nullptr;  // RT thread only
+  Instance* fading_ = nullptr;   // RT thread only
+  int fadePos_ = 0, fadeLen_;
+  Controls ctl_;
+  std::vector<float> scratchL_, scratchR_;
+};
+
+}  // namespace es

@@ -1,0 +1,16 @@
+{
+  "id": 432508,
+  "user": "holderall",
+  "licence": "CC0",
+  "car": "old V8 cars, open headers, parade",
+  "layout": "v",
+  "cylinders": 8,
+  "situation": "idle",
+  "mic": "roadside",
+  "notes": "several cars; idle with occasional revs",
+  "preset": "v8_crossplane",
+  "url": "https://cdn.freesound.org/previews/432/432508_2758260-hq.mp3",
+  "page": "https://freesound.org/s/432508/",
+  "format": "Freesound HQ preview (MP3 ~128 kbps); the original needs a login",
+  "tracking": "several cars at once; rpm_track output is not meaningful"
+}

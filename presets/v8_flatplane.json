@@ -1,0 +1,142 @@
+{
+  "name": "V8 flat-plane, dual + X-pipe",
+  "engine": {
+    "layout": "v",
+    "cylinders": 8,
+    "bankAngleDeg": 90,
+    "crankPinDeg": [
+      0,
+      180,
+      180,
+      0,
+      0,
+      180,
+      180,
+      0
+    ],
+    "firingOrder": [
+      1,
+      5,
+      3,
+      7,
+      4,
+      8,
+      2,
+      6
+    ],
+    "bank": [
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1
+    ],
+    "bore": 0.094,
+    "stroke": 0.081,
+    "conRod": 0.14,
+    "compressionRatio": 12.0,
+    "valves": {
+      "evo": 130,
+      "evc": 370,
+      "ivo": 350,
+      "ivc": 590
+    },
+    "redlineRpm": 9000,
+    "idleRpm": 900,
+    "inertia": 0.2
+  },
+  "exhaust": {
+    "headers": [
+      {
+        "length": 0.45,
+        "diameter": 0.042
+      },
+      {
+        "length": 0.45,
+        "diameter": 0.042
+      },
+      {
+        "length": 0.45,
+        "diameter": 0.042
+      },
+      {
+        "length": 0.45,
+        "diameter": 0.042
+      },
+      {
+        "length": 0.45,
+        "diameter": 0.042
+      },
+      {
+        "length": 0.45,
+        "diameter": 0.042
+      },
+      {
+        "length": 0.45,
+        "diameter": 0.042
+      },
+      {
+        "length": 0.45,
+        "diameter": 0.042
+      }
+    ],
+    "collector": "per_bank",
+    "crossover": "x_pipe",
+    "secondary": {
+      "length": 0.3,
+      "diameter": 0.06
+    },
+    "midPipe": {
+      "length": 1.2,
+      "diameter": 0.06
+    },
+    "crossPipe": {
+      "length": 0.25,
+      "diameter": 0.05
+    },
+    "cat": true,
+    "catBody": {
+      "length": 0.15,
+      "diameter": 0.11
+    },
+    "resonator": false,
+    "muffler": "straight_through",
+    "mufflerVolume": 0.018,
+    "mufflerLength": 0.45,
+    "outlets": 2,
+    "tailpipe": {
+      "length": 0.4,
+      "diameter": 0.06
+    }
+  },
+  "car": {
+    "gearRatios": [
+      3.2,
+      2.1,
+      1.5,
+      1.2,
+      1.0,
+      0.85
+    ],
+    "finalDrive": 3.7,
+    "wheelRadius": 0.33,
+    "mass": 1500,
+    "cdA": 0.62,
+    "rollCoeff": 0.012,
+    "brakeTorqueMax": 4000
+  },
+  "combustion": {
+    "covIdle": 0.08,
+    "covLoad": 0.02,
+    "afterfire": false,
+    "richness": 0.5,
+    "noise": 1.0,
+    "seed": 1
+  },
+  "turbo": {
+    "fitted": false
+  }
+}

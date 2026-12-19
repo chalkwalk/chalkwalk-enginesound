@@ -1,0 +1,220 @@
+#include "es/Synth.h"
+#include "es/layers/Block.h"
+#include "es/layers/Combustion.h"
+#include "es/layers/Intake.h"
+#include "es/layers/Turbo.h"
+#include "es/layers/Tyres.h"
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+
+namespace es {
+
+struct Synth::Instance {
+  std::shared_ptr<const CarConfig> cfg;
+  std::unique_ptr<Vehicle> vehicle;
+  const Combustion* comb = nullptr;  // its crank torque turns the vehicle's crank
+  std::unique_ptr<Network> net;
+  std::vector<std::unique_ptr<Layer>> layers;
+  std::unique_ptr<Listener> listener;
+  std::vector<float> src;  // per listener source, this sample
+  int listenerPos = -1;
+  float headerK = 500.f, tailK = 350.f;
+};
+
+namespace {
+using Clock = std::chrono::steady_clock;
+constexpr int kMaxBlock = 4096;
+}
+
+Synth::Synth(float fs, int oversample) : fs_(fs), os_(oversample), fadeLen_(int(0.05f * fs)) {
+  scratchL_.assign(kMaxBlock, 0.f);
+  scratchR_.assign(kMaxBlock, 0.f);
+}
+
+Synth::~Synth() {
+  delete current_;
+  delete fading_;
+  delete incoming_.load();
+  delete retired_.load();
+}
+
+const char* Synth::layerName(int i) {
+  switch (i) {
+    case 0: return "combustion";
+    case 1: return "block";
+    case 2: return "intake";
+    case 3: return "turbo";
+    case 4: return "tyres";
+    default: return "?";
+  }
+}
+
+void Synth::setLayer(int i, const LayerControl& c) {
+  if (i < 0 || i >= kMaxLayers) return;
+  layerCtl_[i] = c;  // small POD; torn reads only last one block
+  layerSeq_.fetch_add(1, std::memory_order_release);
+}
+
+void Synth::requestConfig(std::shared_ptr<const CarConfig> c) {
+  std::lock_guard<std::mutex> lk(pendingMu_);
+  pending_ = std::move(c);
+}
+
+void Synth::pollConfig() {
+  if (Instance* r = retired_.exchange(nullptr)) delete r;
+  std::shared_ptr<const CarConfig> cfg;
+  {
+    std::lock_guard<std::mutex> lk(pendingMu_);
+    if (!pending_ || incoming_.load()) return;  // one swap at a time
+    cfg = std::move(pending_);
+  }
+  auto inst = std::make_unique<Instance>();
+  inst->cfg = cfg;
+  inst->vehicle = std::make_unique<Vehicle>(cfg->engine, cfg->car, fs_, cfg->turbo);
+  // carry the driving state across, from the last meters seen
+  swapState_.read(lastState_);
+  if (lastState_.rpm > 0 || lastState_.speedMs > 0)
+    inst->vehicle->reset(lastState_.rpm, lastState_.speedMs, lastState_.running, lastState_.gear);
+  NetworkOptions netOpt;
+  netOpt.turbine = cfg->turbo.fitted;
+  inst->net = Network::build(cfg->engine, cfg->exhaust, fs_, os_, netOpt);
+  auto comb = std::make_unique<Combustion>(cfg->engine, fs_, cfg->combustion);
+  const Combustion* combPtr = comb.get();
+  inst->comb = combPtr;
+  inst->layers.push_back(std::move(comb));                                   // 0: owns the exhaust's open ends
+  inst->layers.push_back(std::make_unique<Block>(cfg->engine, fs_, combPtr)); // 1: reads cylinder pressure
+  auto intake = std::make_unique<Intake>(cfg->engine, cfg->intake, fs_, os_, combPtr);
+  Intake* intakePtr = intake.get();
+  inst->layers.push_back(std::move(intake));  // 2: own network
+  inst->layers.push_back(std::make_unique<Turbo>(cfg->turbo, cfg->intake, fs_, intakePtr));  // 3: feeds 0 and 2
+  inst->layers.push_back(std::make_unique<Tyres>(fs_));  // 4: point sources; silent without an outside physics
+  std::vector<RadiatorTap> points;
+  for (auto& ly : inst->layers)
+    for (int p = 0; p < ly->pointCount(); ++p) points.push_back(ly->pointTap(p));
+  inst->listener = std::make_unique<Listener>(*inst->net, fs_, points);
+  inst->src.assign(inst->listener->sourceCount(), 0.f);
+  incoming_.store(inst.release(), std::memory_order_release);
+}
+
+void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& c, Meters& m) {
+  if (I.listenerPos != listener_.load()) {
+    I.listenerPos = listener_.load();
+    I.listener->setPosition(ListenerPos(I.listenerPos));
+  }
+  I.vehicle->setControls(c);
+  bool anySolo = false;
+  for (int i = 0; i < (int)I.layers.size(); ++i) anySolo = anySolo || layerCtl_[i].solo;
+  for (int i = 0; i < (int)I.layers.size(); ++i) {
+    I.layers[i]->muted = layerCtl_[i].muted || (anySolo && !layerCtl_[i].solo);
+    I.layers[i]->level = layerCtl_[i].level;
+  }
+  // a layer's outputs stay open while it, or any layer feeding its network, is audible
+  float outGain[kMaxLayers] = {};
+  for (int i = 0; i < (int)I.layers.size(); ++i) {
+    outGain[i] = I.layers[i]->gate();
+    for (int j = 0; j < (int)I.layers.size(); ++j)
+      if (I.layers[j]->feeds(i)) outGain[i] = std::max(outGain[i], I.layers[j]->gate() > 0.f ? 1.f : 0.f);
+  }
+  // exhaust gas temperature follows load and rpm with a slow lag (DESIGN §5.3)
+  {
+    const auto& s = I.vehicle->state();
+    const float rr = s.rpm / std::max(1.f, I.cfg->engine.redlineRpm);
+    const float target = s.running ? 420.f + 520.f * std::min(1.f, s.load) * std::sqrt(std::max(rr, 0.f)) + 80.f * rr : 300.f;
+    const float k = float(n) / fs_ / 3.f;
+    I.headerK += (target - I.headerK) * std::min(k, 1.f);
+    I.tailK = 300.f + 0.45f * (I.headerK - 300.f);
+    I.net->setGasTemperature(I.headerK, I.tailK);
+  }
+  double layerNs[kMaxLayers] = {};
+  double netNs = 0;
+  for (int i = 0; i < n; ++i) {
+    const EngineState& s = I.vehicle->step();
+    const bool timed = (i & 15) == 0;
+    for (size_t k = 0; k < I.layers.size(); ++k) {
+      Layer& ly = *I.layers[k];
+      auto t0 = timed ? Clock::now() : Clock::time_point{};
+      ly.pre(s, *I.net);  // always: other layers may read its state
+      if (timed) layerNs[k] += std::chrono::duration<double, std::nano>(Clock::now() - t0).count() * 16;
+    }
+    I.vehicle->setCrankTorque(I.comb->crankTorque());
+    auto t1 = timed ? Clock::now() : Clock::time_point{};
+    I.net->tick();
+    if (timed) netNs += std::chrono::duration<double, std::nano>(Clock::now() - t1).count() * 16;
+    for (auto& ly : I.layers) ly->post(s, *I.net);
+    // sources: the exhaust's open ends (combustion's output), then point sources
+    // network sources are already scaled by their layers' gates
+    const float gNet = outGain[0] > 0.f ? 1.f : 0.f;
+    int si = 0;
+    for (int k = 0; k < I.net->radiatorCount(); ++k) I.src[si++] = gNet * I.net->radiated(k);
+    for (size_t k = 0; k < I.layers.size(); ++k) {
+      const Layer& ly = *I.layers[k];
+      // a network-carrying output (intake) is scaled at its sources; points by their own gate
+      const float gp = (k == 2) ? (outGain[k] > 0.f ? 1.f : 0.f) : ly.gate();
+      for (int p = 0; p < ly.pointCount(); ++p) I.src[si++] = gp * ly.pointOut(p);
+    }
+    float l, r;
+    I.listener->process(I.src.data(), l, r);
+    L[i] = l;
+    R[i] = r;
+  }
+  m.state = I.vehicle->state();
+  m.layerCount = int(I.layers.size());
+  for (size_t k = 0; k < I.layers.size(); ++k) m.layerMicros[k] = layerNs[k] / 1000.0;
+  m.networkMicros = netNs / 1000.0;
+  m.clampedPipes = I.net->clampedPipes();
+  m.headerK = I.headerK;
+}
+
+void Synth::process(float* L, float* R, int n) {
+  auto tStart = Clock::now();
+  controls_.read(ctl_);
+  if (!fading_) {
+    if (Instance* in = incoming_.exchange(nullptr, std::memory_order_acq_rel)) {
+      if (current_) { fading_ = current_; fadePos_ = 0; }
+      current_ = in;
+    }
+  }
+  Meters m;
+  if (!current_) {
+    std::fill(L, L + n, 0.f);
+    std::fill(R, R + n, 0.f);
+    return;
+  }
+  for (int off = 0; off < n; off += kMaxBlock) {
+    const int len = std::min(kMaxBlock, n - off);
+    runInstance(*current_, L + off, R + off, len, ctl_, m);
+    if (fading_) {
+      Meters dummy;
+      runInstance(*fading_, scratchL_.data(), scratchR_.data(), len, ctl_, dummy);
+      for (int i = 0; i < len; ++i) {
+        const float t = std::min(1.f, float(fadePos_ + i) / float(fadeLen_));
+        const float gNew = std::sin(t * 0.5f * float(M_PI)), gOld = std::cos(t * 0.5f * float(M_PI));
+        L[off + i] = L[off + i] * gNew + scratchL_[i] * gOld;
+        R[off + i] = R[off + i] * gNew + scratchR_[i] * gOld;
+      }
+      fadePos_ += len;
+      if (fadePos_ >= fadeLen_) {
+        Instance* old = fading_;
+        fading_ = nullptr;
+        Instance* expected = nullptr;
+        if (!retired_.compare_exchange_strong(expected, old)) fading_ = old, fadePos_ = fadeLen_;  // retry next block
+      }
+    }
+  }
+  const float g = masterGain_.load();
+  float pl = 0, pr = 0;
+  for (int i = 0; i < n; ++i) {
+    L[i] = std::tanh(L[i] * g);
+    R[i] = std::tanh(R[i] * g);
+    pl = std::max(pl, std::fabs(L[i]));
+    pr = std::max(pr, std::fabs(R[i]));
+  }
+  m.peakL = pl;
+  m.peakR = pr;
+  m.blockMicros = std::chrono::duration<double, std::micro>(Clock::now() - tStart).count();
+  meters_.write(m);
+  swapState_.write(m.state);
+}
+
+}  // namespace es

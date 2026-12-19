@@ -1,0 +1,9 @@
+{"duration": 16, "autoShift": {"upRpm": 0.0, "shiftTime": 0.3}, "events": [
+  {"t": 0, "throttle": 0, "gear": 0, "clutch": 1},
+  {"t": 0.5, "gear": 1, "clutch": 0},
+  {"t": 1.0, "gear": 1, "clutch": 0, "throttle": 0.35},
+  {"t": 2.2, "gear": 1, "clutch": 1, "throttle": 1},
+  {"t": 13, "gear": 1, "clutch": 1, "throttle": 1},
+  {"t": 13.1, "gear": 1, "clutch": 1, "throttle": 0},
+  {"t": 16, "gear": 1, "clutch": 1, "throttle": 0}
+]}

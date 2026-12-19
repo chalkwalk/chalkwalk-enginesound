@@ -1,0 +1,100 @@
+{
+  "name": "V-twin 45\u00b0",
+  "engine": {
+    "layout": "v",
+    "cylinders": 2,
+    "bankAngleDeg": 45,
+    "crankPinDeg": [
+      0,
+      0
+    ],
+    "firingOrder": [
+      1,
+      2
+    ],
+    "bank": [
+      0,
+      1
+    ],
+    "bore": 0.1016,
+    "stroke": 0.1143,
+    "conRod": 0.19,
+    "compressionRatio": 9.5,
+    "valves": {
+      "evo": 130,
+      "evc": 370,
+      "ivo": 350,
+      "ivc": 590
+    },
+    "redlineRpm": 5500,
+    "idleRpm": 900,
+    "inertia": 0.12
+  },
+  "exhaust": {
+    "headers": [
+      {
+        "length": 0.7,
+        "diameter": 0.045
+      },
+      {
+        "length": 0.95,
+        "diameter": 0.045
+      }
+    ],
+    "collector": "all_into_one",
+    "crossover": "none",
+    "secondary": {
+      "length": 0.35,
+      "diameter": 0.048
+    },
+    "midPipe": {
+      "length": 0.4,
+      "diameter": 0.05
+    },
+    "crossPipe": {
+      "length": 0.25,
+      "diameter": 0.05
+    },
+    "cat": false,
+    "catBody": {
+      "length": 0.15,
+      "diameter": 0.11
+    },
+    "resonator": false,
+    "muffler": "straight_through",
+    "mufflerVolume": 0.018,
+    "mufflerLength": 0.45,
+    "outlets": 1,
+    "tailpipe": {
+      "length": 0.5,
+      "diameter": 0.05
+    }
+  },
+  "car": {
+    "gearRatios": [
+      3.34,
+      2.31,
+      1.72,
+      1.39,
+      1.18,
+      1.0
+    ],
+    "finalDrive": 3.29,
+    "wheelRadius": 0.32,
+    "mass": 400,
+    "cdA": 0.6,
+    "rollCoeff": 0.015,
+    "brakeTorqueMax": 1400
+  },
+  "combustion": {
+    "covIdle": 0.08,
+    "covLoad": 0.02,
+    "afterfire": false,
+    "richness": 0.5,
+    "noise": 1.0,
+    "seed": 1
+  },
+  "turbo": {
+    "fitted": false
+  }
+}

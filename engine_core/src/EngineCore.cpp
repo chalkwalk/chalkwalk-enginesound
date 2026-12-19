@@ -1,0 +1,71 @@
+#include "es/EngineCore.h"
+#include <algorithm>
+#include <cmath>
+
+namespace es {
+namespace {
+constexpr float kAtm = 101325.f;
+float clampf(float x, float a, float b) { return std::min(std::max(x, a), b); }
+}  // namespace
+
+EngineCore::EngineCore(const EngineSpec& e) : e_(e), vd_(displacement(e)) {
+  for (float r = 500; r <= e_.redlineRpm; r += 100)
+    peakTorque_ = std::max(peakTorque_, wotBmep(r) * vd_ / (4.f * float(M_PI)));
+  reset();
+}
+
+void EngineCore::reset(float manifoldPa) {
+  manifoldPa_ = manifoldPa;
+  idleAir_ = idleInt_ = 0;
+  limiter_ = false;
+  overrun_ = false;
+}
+
+float EngineCore::wotBmep(float rpm) const {
+  const float x = rpm / e_.redlineRpm;
+  return e_.peakBmep * clampf(1.f - 1.2f * (x - 0.6f) * (x - 0.6f), 0.5f, 1.f);
+}
+
+EngineCoreOut EngineCore::step(float dt, float rpm, float pedal, float aheadPa, bool running) {
+  const float torqueScale = vd_ / (4.f * float(M_PI));  // N·m per Pa of mean pressure
+  // Idle controller: PI on bypass air, only while running.
+  if (running) {
+    const float err = (e_.idleRpm - rpm) / e_.idleRpm;
+    idleInt_ = clampf(idleInt_ + err * 0.4f * dt, -0.05f, 0.15f);
+    idleAir_ = clampf(0.6f * err + idleInt_, 0.f, 0.2f);
+  } else {
+    idleAir_ = 0;
+  }
+  const float thr = clampf(pedal + idleAir_ * (1.f - pedal), 0.f, 1.f);
+
+  // Manifold pressure: progressive throttle map between the closed-throttle floor
+  // (lower at high rpm) and the pressure ahead of the throttle; 50 ms lag.
+  const float floor = clampf(0.28f - 0.08f * rpm / e_.redlineRpm, 0.20f, 0.28f) * kAtm;
+  const float f = 1.f - (1.f - thr) * (1.f - thr);
+  const float target = floor + (aheadPa - floor) * f;
+  manifoldPa_ += (target - manifoldPa_) * (dt / 0.05f);
+
+  EngineCoreOut o;
+  o.manifoldPa = manifoldPa_;
+  o.load = manifoldPa_ / kAtm;
+
+  // Fuel cut: overrun, and the rev limiter with 150 rpm hysteresis.
+  if (rpm >= e_.redlineRpm) limiter_ = true;
+  if (rpm < e_.redlineRpm - 150.f) limiter_ = false;
+  // Overrun cut-off with a reinstatement speed below it, as ECUs do (cut-off
+  // ~1.4x idle, fuel back at ~1.15x): without the gap, an engine held near the
+  // threshold by the wheels cuts and refires cycle by cycle (audible misses).
+  if (pedal >= 0.02f || rpm < 1.15f * e_.idleRpm) overrun_ = false;
+  else if (rpm > 1.4f * e_.idleRpm && idleAir_ <= 0.f) overrun_ = true;
+  o.fuelCut = limiter_ || overrun_ || !running;
+
+  // indicated work above the charge needed to overcome residuals and heat loss
+  const float eff = clampf((o.load - 0.18f) / 0.82f, 0.f, 2.f);
+  o.indicatedNm = o.fuelCut ? 0.f : wotBmep(rpm) * eff * torqueScale;
+  const float fmep = (0.02f + 1.5e-5f * rpm) * 1e6f;
+  const float pmep = kAtm - manifoldPa_;
+  o.torqueNm = o.indicatedNm - (rpm > 0.f ? (fmep + pmep) * torqueScale : 0.f);
+  return o;
+}
+
+}  // namespace es

@@ -1,0 +1,16 @@
+{
+  "id": 49988,
+  "user": "BoilingSand",
+  "licence": "CC-BY-3.0",
+  "car": "Dodge truck, carburetted V8",
+  "layout": "v",
+  "cylinders": 8,
+  "situation": "free_rev",
+  "mic": "exhaust / tailpipe side, driveway",
+  "notes": "cross-plane V8 assumed",
+  "preset": "v8_crossplane",
+  "url": "https://cdn.freesound.org/previews/49/49988_571325-hq.mp3",
+  "page": "https://freesound.org/s/49988/",
+  "format": "Freesound HQ preview (MP3 ~128 kbps); the original needs a login",
+  "tracking": "rpm_track fails on this one (strong half orders); needs a hand curve or a half-order-aware tracker"
+}
