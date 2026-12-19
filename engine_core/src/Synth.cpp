@@ -72,6 +72,7 @@ void Synth::pollConfig() {
   auto inst = std::make_unique<Instance>();
   inst->cfg = cfg;
   inst->vehicle = std::make_unique<Vehicle>(cfg->engine, cfg->car, fs_, cfg->turbo);
+  inst->vehicle->setManifoldVolume(cfg->intake.plenumVolume);
   // carry the driving state across, from the last meters seen
   swapState_.read(lastState_);
   if (lastState_.rpm > 0 || lastState_.speedMs > 0)

@@ -112,3 +112,31 @@ TEST_CASE("follow_mode_overrun_cuts_fuel") {
   run(v, 0.1f, c);
   CHECK(v.state().fuelCut);
 }
+
+// The manifold fills and empties at the rate the engine draws on it: the
+// mean-value model's dp/dt = (RT/V)(m_throttle - m_cylinders) (Hendricks and
+// Sorenson, SAE 900616) gives, with the throttle choked, a time constant
+// tau = 120 V / (eta_v Vd rpm): longer at low speed and for a larger plenum.
+TEST_CASE("manifold_fill_time_follows_plenum_volume_and_speed") {
+  const EngineSpec e = test::i4();
+  const float vd = es::displacement(e);
+  auto rise = [&](float rpm, float vm) {
+    EngineCore c(e);
+    c.setManifoldVolume(vm);
+    c.reset(0.3f * 101325.f);
+    const float dt = 1e-4f;
+    // idle air off (not running) so only the pedal moves the throttle
+    for (int i = 0; i < 20000; ++i) c.step(dt, rpm, 0.f, 101325.f, false);  // settle closed
+    const float p0 = c.manifoldPa();
+    for (int i = 0; i < 40000; ++i) c.step(dt, rpm, 1.f, 101325.f, false);
+    const float pEnd = c.manifoldPa();
+    c.reset(p0);
+    float p = p0, t = 0;
+    for (; p < p0 + 0.632f * (pEnd - p0) && t < 4.f; t += dt) { c.step(dt, rpm, 1.f, 101325.f, false); p = c.manifoldPa(); }
+    return t;
+  };
+  const float tau3000 = 120.f * 0.002f / (0.85f * vd * 3000.f);
+  CHECK(rise(3000.f, 0.002f) == doctest::Approx(tau3000).epsilon(0.1));
+  CHECK(rise(1000.f, 0.002f) == doctest::Approx(3.f * tau3000).epsilon(0.1));
+  CHECK(rise(3000.f, 0.004f) == doctest::Approx(2.f * tau3000).epsilon(0.1));
+}

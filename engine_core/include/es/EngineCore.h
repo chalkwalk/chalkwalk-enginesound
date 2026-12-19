@@ -23,12 +23,16 @@ class EngineCore {
   float wotBmep(float rpm) const;
   float peakTorque() const { return peakTorque_; }
   float manifoldPa() const { return manifoldPa_; }
+  // the volume between the throttle and the intake valves (the plenum): with the
+  // engine's flow it sets how fast the manifold fills and empties
+  void setManifoldVolume(float m3) { manifoldVolume_ = m3 > 0.f ? m3 : manifoldVolume_; }
   float idleAir() const { return idleAir_; }
 
  private:
   EngineSpec e_;
   float vd_, peakTorque_ = 0;
   float manifoldPa_, idleAir_ = 0, idleInt_ = 0;
+  float manifoldVolume_ = 0.002f;  // m³, IntakeSpec's default plenum
   bool limiter_ = false, overrun_ = false;
 };
 

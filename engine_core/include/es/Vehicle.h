@@ -58,6 +58,7 @@ struct EngineState {
 class Vehicle {
  public:
   Vehicle(const EngineSpec&, const CarSpec&, float sampleRate, const TurboSpec& = {});
+  void setManifoldVolume(float m3) { core_.setManifoldVolume(m3); }
   void reset(float rpm, float speedMs, bool running, int gear = 0);
   void setControls(const Controls& c) { ctl_ = c; }
   const EngineState& step();

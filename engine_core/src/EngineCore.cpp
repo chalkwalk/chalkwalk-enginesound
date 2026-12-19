@@ -39,11 +39,15 @@ EngineCoreOut EngineCore::step(float dt, float rpm, float pedal, float aheadPa, 
   const float thr = clampf(pedal + idleAir_ * (1.f - pedal), 0.f, 1.f);
 
   // Manifold pressure: progressive throttle map between the closed-throttle floor
-  // (lower at high rpm) and the pressure ahead of the throttle; 50 ms lag.
+  // (lower at high rpm) and the pressure ahead of the throttle. It gets there at the
+  // rate the cylinders draw on the plenum: the mean-value model's
+  // dp/dt = (RT/V)(m_throttle - m_cylinders) (Hendricks and Sorenson, SAE 900616),
+  // linearised with the throttle choked, has tau = 120 V / (eta_v Vd rpm), eta_v ~0.85.
   const float floor = clampf(0.28f - 0.08f * rpm / e_.redlineRpm, 0.20f, 0.28f) * kAtm;
   const float f = 1.f - (1.f - thr) * (1.f - thr);
   const float target = floor + (aheadPa - floor) * f;
-  manifoldPa_ += (target - manifoldPa_) * (dt / 0.05f);
+  const float tau = 120.f * manifoldVolume_ / (0.85f * vd_ * std::max(rpm, 300.f));
+  manifoldPa_ += (target - manifoldPa_) * std::min(dt / tau, 1.f);
 
   EngineCoreOut o;
   o.manifoldPa = manifoldPa_;
