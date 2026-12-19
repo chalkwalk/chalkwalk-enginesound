@@ -28,6 +28,16 @@ Combustion::Combustion(const EngineSpec& e, float fs, CombustionParams p)
   if ((int)fire_.size() != e.cylinders) fire_.assign(e.cylinders, 0.f);
   cyl_.assign(e.cylinders, {});
   for (auto& c : cyl_) c.V = cylinderVolume(e_, 180.f);
+  // each cylinder's fixed charge difference, from the seed (its own stream, so
+  // the cycle-by-cycle draws are unchanged)
+  {
+    std::minstd_rand r(p.seed * 2654435761u + 12345u);
+    auto u = [&] { return float(r()) / float(r.max()); };
+    for (auto& c : cyl_) {
+      const float u1 = std::max(u(), 1e-7f), u2 = u();
+      c.trimDraw = std::clamp(std::sqrt(-2.f * std::log(u1)) * std::cos(2.f * float(M_PI) * u2), -2.5f, 2.5f);
+    }
+  }
   dv_ = 0.32f * e.bore;                                   // exhaust valve head diameter
   portArea_ = 2.f * float(M_PI) * 0.25f * dv_ * dv_;      // two valves
   evoLog_.reserve(1024);
@@ -66,7 +76,9 @@ void Combustion::pre(const EngineState& s, Network& net) {
       // inlet valve closes: this cycle's charge, fuelling and burn are decided
       k.fueled = !s.fuelCut && s.running;
       // heat released in proportion to the engine's full-load bmep (its charge)
-      k.burnScale = k.fueled ? std::max(0.f, 3.0f * (e_.peakBmep / 1.1e6f) * (1.f + cov * gauss())) : 0.f;
+      k.burnScale = k.fueled ? std::max(0.f, 3.0f * (e_.peakBmep / 1.1e6f) * (1.f + cov * gauss()) *
+                                                 (1.f + prm_.cylinderTrim * k.trimDraw))
+                             : 0.f;
       // the spark at MBT for this speed; each cycle's flame grows faster or
       // slower (early flame development varies most: MIT 2.61 lecture 10), so
       // the slow cycles also burn late. Prior: its spread is twice the burn

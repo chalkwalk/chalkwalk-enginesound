@@ -15,6 +15,10 @@ struct CombustionParams {
   bool afterfire = false;
   float richness = 0.5f;                   // afterfire probability on overrun
   float noise = 1.f;                       // valve flow-noise scale
+  // fixed cylinder-to-cylinder charge difference (standard deviation): air
+  // distribution between runners (1-3% measured on a V6, SAE 630485) and
+  // injector flow tolerance (up to ±5%, US 7,926,330). Prior: 2%.
+  float cylinderTrim = 0.02f;
   uint32_t seed = 1;
 };
 
@@ -48,6 +52,7 @@ class Combustion : public Layer {
     float Pivc = 101325.f;  // pressure when the inlet valve closed
     bool fueled = true, open = false;
     float Yv = 0, noiseLp = 0;
+    float trimDraw = 0;     // this cylinder's unit normal draw for cylinderTrim
   };
   float valveLift(float local) const;  // 0..1
   float gauss();

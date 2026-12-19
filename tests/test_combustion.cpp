@@ -172,3 +172,49 @@ TEST_CASE("burn_is_phased_at_mbt_and_lengthens_with_speed") {
   CHECK(mid.ca90 - mid.ca10 == doctest::Approx(35.f - 15.f).epsilon(0.2));
   CHECK((hi.ca90 - hi.ca10) / (lo.ca90 - lo.ca10) == doctest::Approx(std::pow(5.f, 0.2f)).epsilon(0.08));
 }
+
+// Each cylinder burns a slightly different charge every cycle: air distribution
+// between runners (a V6 measured 1-3%, SAE 630485) and injector flow tolerance.
+// A fixed trim per cylinder, drawn once from the seed.
+namespace {
+std::vector<float> peakPressures(float trim, uint32_t seed) {
+  const EngineSpec e = test::i4();
+  Vehicle v(e, test::hatch(), FS);
+  v.reset(2000.f, 0, true);
+  Controls c; c.forced = true; c.forcedRpm = 2000.f; c.forcedLoad = 0.6f;
+  v.setControls(c);
+  auto net = Network::build(e, test::exhaustI4(), FS, 2);
+  CombustionParams p; p.covIdle = p.covLoad = 0.f; p.cylinderTrim = trim; p.seed = seed;
+  Combustion comb(e, FS, p);
+  std::vector<float> peak(size_t(e.cylinders), 0.f);
+  for (int i = 0; i < int(1.0f * FS); ++i) {
+    auto& s = v.step();
+    comb.pre(s, *net);
+    net->tick();
+    comb.post(s, *net);
+    if (i > int(0.5f * FS))
+      for (int k = 0; k < e.cylinders; ++k) peak[size_t(k)] = std::max(peak[size_t(k)], comb.cylinderPressure(k));
+  }
+  return peak;
+}
+float spread(const std::vector<float>& p) {
+  float m = 0;
+  for (float x : p) m += x;
+  m /= float(p.size());
+  float v = 0;
+  for (float x : p) v += (x / m - 1.f) * (x / m - 1.f);
+  return std::sqrt(v / float(p.size()));
+}
+}  // namespace
+
+TEST_CASE("cylinders_differ_by_a_fixed_charge_trim") {
+  const auto none = peakPressures(0.f, 1), a = peakPressures(0.03f, 1), b = peakPressures(0.03f, 1),
+             c = peakPressures(0.03f, 7);
+  CHECK(spread(none) < 0.002f);  // identical cylinders without it
+  CHECK(spread(a) > 0.005f);     // a percent or so of peak pressure
+  CHECK(spread(a) < 0.05f);
+  for (size_t k = 0; k < a.size(); ++k) CHECK(a[k] == b[k]);  // the same engine every run
+  bool differs = false;
+  for (size_t k = 0; k < a.size(); ++k) differs |= a[k] != c[k];
+  CHECK(differs);  // another seed, another engine
+}
