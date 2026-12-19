@@ -38,7 +38,7 @@ void EngineCore::reset(float manifoldPa) {
 
 float EngineCore::wotBmep(float rpm) const {
   const float x = rpm / e_.redlineRpm;
-  return e_.peakBmep * clampf(1.f - 1.2f * (x - 0.6f) * (x - 0.6f), 0.5f, 1.f);
+  return e_.peakBmep * clampf(1.f - 1.2f * (x - e_.peakBmepAt) * (x - e_.peakBmepAt), 0.5f, 1.f);
 }
 
 EngineCoreOut EngineCore::step(float dt, float rpm, float pedal, float aheadPa, bool running) {

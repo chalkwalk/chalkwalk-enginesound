@@ -49,6 +49,10 @@ struct EngineSpec {
   // full-load brake mean effective pressure at its peak (Pa): ~1.1 MPa for a
   // road engine, ~1.3 MPa for a sporting one (a 690 cc road single's 74 N·m)
   float peakBmep = 1.1e6f;
+  // where on the rev range (a fraction of the redline) the full-load mean
+  // pressure peaks: ~0.6 for a road engine; a racing engine tuned for power
+  // near its redline peaks later (~0.8)
+  float peakBmepAt = 0.6f;
   FuelSpec fuel;
 };
 

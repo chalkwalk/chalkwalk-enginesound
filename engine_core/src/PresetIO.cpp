@@ -37,7 +37,7 @@ std::string serializeConfig(const CarConfig& c) {
         {"bore", e.bore}, {"stroke", e.stroke}, {"conRod", e.conRod},
         {"compressionRatio", e.compressionRatio},
         {"valves", {{"evo", e.valves.evoDeg}, {"evc", e.valves.evcDeg}, {"ivo", e.valves.ivoDeg}, {"ivc", e.valves.ivcDeg}}},
-        {"redlineRpm", e.redlineRpm}, {"idleRpm", e.idleRpm}, {"inertia", e.inertia}, {"peakBmep", e.peakBmep},
+        {"redlineRpm", e.redlineRpm}, {"idleRpm", e.idleRpm}, {"inertia", e.inertia}, {"peakBmep", e.peakBmep}, {"peakBmepAt", e.peakBmepAt},
         {"fuel", [&] {
            json f = {{"system", e.fuel.system}, {"overrunCut", e.fuel.overrunCut},
                      {"overrunRetardDeg", e.fuel.overrunRetardDeg}, {"limiter", e.fuel.limiter}};
@@ -99,6 +99,7 @@ std::optional<CarConfig> parseConfig(std::string_view text, std::string* err) {
     e.redlineRpm = je.value("redlineRpm", e.redlineRpm); e.idleRpm = je.value("idleRpm", e.idleRpm);
     e.inertia = je.value("inertia", e.inertia);
     e.peakBmep = je.value("peakBmep", e.peakBmep);
+    e.peakBmepAt = je.value("peakBmepAt", e.peakBmepAt);
     if (je.contains("fuel")) {
       const json& f = je["fuel"];
       const std::string sys = f.value("system", std::string("port"));
@@ -117,6 +118,7 @@ std::optional<CarConfig> parseConfig(std::string_view text, std::string* err) {
         return fail("engine.fuel: overrunRetardDeg out of range (0-90)");
     }
     if (e.peakBmep < 3e5f || e.peakBmep > 3e6f) return fail("engine: peakBmep out of range (0.3-3 MPa)");
+    if (e.peakBmepAt < 0.3f || e.peakBmepAt > 1.f) return fail("engine: peakBmepAt out of range (0.3-1)");
     if (e.cylinders < 1 || e.cylinders > 16) return fail("engine: cylinders must be 1..16");
     if ((int)e.crankPinDeg.size() != e.cylinders || (int)e.firingOrder.size() != e.cylinders ||
         (int)e.bank.size() != e.cylinders)

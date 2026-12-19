@@ -1,0 +1,164 @@
+{
+  "name": "Open-wheel V10 72\u00b0, 3.0 L",
+  "engine": {
+    "layout": "v",
+    "cylinders": 10,
+    "bankAngleDeg": 72,
+    "crankPinDeg": [
+      0,
+      144,
+      288,
+      72,
+      216,
+      0,
+      144,
+      288,
+      72,
+      216
+    ],
+    "firingOrder": [
+      1,
+      10,
+      5,
+      9,
+      4,
+      8,
+      3,
+      7,
+      2,
+      6
+    ],
+    "bank": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "bore": 0.096,
+    "stroke": 0.0414,
+    "conRod": 0.104,
+    "compressionRatio": 13.0,
+    "valves": {
+      "evo": 100,
+      "evc": 410,
+      "ivo": 310,
+      "ivc": 620
+    },
+    "redlineRpm": 19000,
+    "idleRpm": 4500,
+    "inertia": 0.06,
+    "peakBmep": 1800000,
+    "peakBmepAt": 0.8,
+    "fuel": {
+      "system": "port",
+      "overrunCut": true,
+      "overrunRetardDeg": 0,
+      "limiter": "fuel",
+      "source": "3.0 L V10 of a 2004-05 open-wheel racing formula: port injection (direct injection was not allowed), fuel cut on the overrun and at the limiter; bore 96 mm and stroke 41.4 mm as published for a 90-degree engine of 2005 (2,997 cc), here on a 72-degree vee, which fires evenly with a 144-degree five-throw crank; ~900 hp at 19,000 rpm; cams, rod length, inertia and idle are priors; peakBmep (gross, before the model's friction of ~0.3 MPa at 18,500 rpm) is set so that the brake power comes to ~670 kW (900 hp) at 18,500 rpm, a brake mean pressure of ~1.45 MPa, and its peak at 0.8 of the redline puts the torque peak near 15,000 rpm, as published torque curves of the class show"
+    }
+  },
+  "exhaust": {
+    "headers": [
+      {
+        "length": 0.5,
+        "diameter": 0.046
+      },
+      {
+        "length": 0.5,
+        "diameter": 0.046
+      },
+      {
+        "length": 0.5,
+        "diameter": 0.046
+      },
+      {
+        "length": 0.5,
+        "diameter": 0.046
+      },
+      {
+        "length": 0.5,
+        "diameter": 0.046
+      },
+      {
+        "length": 0.5,
+        "diameter": 0.046
+      },
+      {
+        "length": 0.5,
+        "diameter": 0.046
+      },
+      {
+        "length": 0.5,
+        "diameter": 0.046
+      },
+      {
+        "length": 0.5,
+        "diameter": 0.046
+      },
+      {
+        "length": 0.5,
+        "diameter": 0.046
+      }
+    ],
+    "collector": "per_bank",
+    "crossover": "none",
+    "secondary": {
+      "length": 0.12,
+      "diameter": 0.075
+    },
+    "midPipe": {
+      "length": 0.1,
+      "diameter": 0.075
+    },
+    "crossPipe": {
+      "length": 0.25,
+      "diameter": 0.05
+    },
+    "cat": false,
+    "catBody": {
+      "length": 0.15,
+      "diameter": 0.11
+    },
+    "resonator": false,
+    "muffler": "none",
+    "mufflerVolume": 0.018,
+    "mufflerLength": 0.45,
+    "outlets": 2,
+    "tailpipe": {
+      "length": 0.15,
+      "diameter": 0.08
+    }
+  },
+  "car": {
+    "gearRatios": [
+      5.4,
+      3.95,
+      3.1,
+      2.55,
+      2.15,
+      1.95,
+      1.78
+    ],
+    "finalDrive": 4.0,
+    "wheelRadius": 0.33,
+    "mass": 605,
+    "cdA": 1.25,
+    "rollCoeff": 0.012,
+    "brakeTorqueMax": 9800
+  },
+  "combustion": {
+    "covIdle": 0.15,
+    "covLoad": 0.02,
+    "noise": 1.0,
+    "seed": 7
+  },
+  "turbo": {
+    "fitted": false
+  }
+}

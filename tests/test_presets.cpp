@@ -20,7 +20,7 @@ static std::string slurp(const fs::path& p) { std::ifstream f(p); std::stringstr
 
 TEST_CASE("round_trip") {
   auto files = presetFiles();
-  CHECK(files.size() == 10);
+  CHECK(files.size() == 11);
   for (auto& p : files) {
     CAPTURE(p.string());
     std::string err;
@@ -75,4 +75,20 @@ TEST_CASE("preset_firing_patterns") {
   for (float g : gaps("v8_crossplane")) CHECK(g == doctest::Approx(90));
   auto vt = gaps("vtwin");
   CHECK(vt[0] == doctest::Approx(315)); CHECK(vt[1] == doctest::Approx(405));
+}
+
+TEST_CASE("formula_v10_fires_evenly_bank_by_bank") {
+  auto c = parseConfig(slurp(fs::path(ES_SOURCE_DIR) / "presets" / "formula_v10.json"), nullptr);
+  REQUIRE(c);
+  const auto a = firingAngles(c->engine);
+  REQUIRE(a.size() == 10);
+  std::vector<float> t(a);
+  std::sort(t.begin(), t.end());
+  for (size_t i = 0; i < t.size(); ++i) CHECK(std::fmod(t[(i + 1) % 10] - t[i] + 720.f, 720.f) == doctest::Approx(72));
+  // the banks alternate, so each bank's collector takes a pulse every 144 degrees
+  for (int k = 0; k < 10; ++k) {
+    const int cyl = c->engine.firingOrder[size_t(k)] - 1, next = c->engine.firingOrder[size_t((k + 1) % 10)] - 1;
+    CHECK(c->engine.bank[size_t(cyl)] != c->engine.bank[size_t(next)]);
+  }
+  CHECK(displacement(c->engine) == doctest::Approx(2.997e-3).epsilon(0.002));
 }
