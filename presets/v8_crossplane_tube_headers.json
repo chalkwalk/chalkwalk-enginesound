@@ -46,7 +46,14 @@
     },
     "redlineRpm": 6500,
     "idleRpm": 700,
-    "inertia": 0.3
+    "inertia": 0.3,
+    "fuel": {
+      "system": "carburettor",
+      "overrunCut": false,
+      "overrunRetardDeg": 0,
+      "limiter": "spark",
+      "source": "1960s-70s American V8: four-barrel carburettor; a carburettor cannot cut fuel, so any rev limiter cuts the ignition"
+    }
   },
   "exhaust": {
     "headers": [
@@ -131,8 +138,6 @@
   "combustion": {
     "covIdle": 0.08,
     "covLoad": 0.02,
-    "afterfire": false,
-    "richness": 0.5,
     "noise": 1.0,
     "seed": 1
   },

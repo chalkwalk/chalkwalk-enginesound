@@ -1,4 +1,6 @@
 #pragma once
+#include "es/Afterburn.h"
+#include "es/ExhaustSpec.h"
 #include "es/Layer.h"
 #include <cstdint>
 #include <random>
@@ -12,8 +14,6 @@ inline float manifoldPressure(float load) { return (load > 0.25f ? load : 0.25f)
 
 struct CombustionParams {
   float covIdle = 0.08f, covLoad = 0.02f;  // cycle-to-cycle variation of burn strength
-  bool afterfire = false;
-  float richness = 0.5f;                   // afterfire probability on overrun
   float noise = 1.f;                       // valve flow-noise scale
   // fixed cylinder-to-cylinder charge difference (standard deviation): air
   // distribution between runners (1-3% measured on a V6, SAE 630485) and
@@ -29,7 +29,7 @@ struct CombustionParams {
 // shape, amplitude and brightness follow load and rpm from that physics.
 class Combustion : public Layer {
  public:
-  Combustion(const EngineSpec&, float fs, CombustionParams = {});
+  Combustion(const EngineSpec&, float fs, CombustionParams = {}, const ExhaustSpec& = {});
   const char* name() const override { return "combustion"; }
   void pre(const EngineState&, Network&) override;
   void post(const EngineState&, Network&) override;
@@ -41,6 +41,12 @@ class Combustion : public Layer {
   float crankTorque() const { return crankTorque_; }
   // Debug: gauge pressure at EVO of the last cycles of cylinder 0 (ring).
   const std::vector<float>& evoLog() const { return evoLog_; }
+  // cycles since construction: fired, misfired lean, rich, by dilution, spark cut
+  struct CycleCounts { long fired = 0, lean = 0, rich = 0, diluted = 0, spark = 0, noFuel = 0; };
+  const CycleCounts& cycles() const { return counts_; }
+  // the exhaust's unburnt fuel and its pops (DESIGN §6.1.1)
+  Afterburn& afterburn() { return after_; }
+  const Afterburn& afterburn() const { return after_; }
 
  private:
   struct Cyl {
@@ -48,11 +54,15 @@ class Combustion : public Layer {
     float P = 101325.f;     // absolute in-cylinder pressure
     float V = 0;
     float burnScale = 1, burnStart = 0, burnDeg = 40.f;
+    float mbtStart = 0, xp = 0;  // where an MBT spark would start; linear burn progress
     float Pc = 0;           // compression reference: pressure at TDC, motored
     float Pivc = 101325.f;  // pressure when the inlet valve closed
-    bool fueled = true, open = false;
+    bool open = false;
     float Yv = 0, noiseLp = 0;
     float trimDraw = 0;     // this cylinder's unit normal draw for cylinderTrim
+    // this cycle's charge (decided at IVC) and the fuel film on its port walls
+    float air = 0, fuel = 0, residual = 0, film = 0;
+    bool fired = false;
   };
   float valveLift(float local) const;  // 0..1
   float gauss();
@@ -67,10 +77,9 @@ class Combustion : public Layer {
   float crankTorque_ = 0, recipMass_ = 0, pistonArea_ = 0;
   std::minstd_rand rng_;
   std::vector<float> evoLog_;
-  // afterfire
-  int afterBursts_ = 0;
-  float afterEnv_ = 0, afterDecay_ = 0, afterAmp_ = 0, afterWait_ = 0;
-  bool prevCut_ = false;
+  Afterburn after_;
+  CycleCounts counts_;
+  float filmX_, filmTau_;
 };
 
 }  // namespace es

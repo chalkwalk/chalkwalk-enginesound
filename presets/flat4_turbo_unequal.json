@@ -34,7 +34,14 @@
     },
     "redlineRpm": 6800,
     "idleRpm": 800,
-    "inertia": 0.17
+    "inertia": 0.17,
+    "fuel": {
+      "system": "port",
+      "overrunCut": true,
+      "overrunRetardDeg": 0,
+      "limiter": "spark",
+      "source": "Turbo rally flat-4: port injection with an ignition-cut limiter (motorsport ECU); its anti-lag is not modelled yet (ROADMAP)"
+    }
   },
   "exhaust": {
     "headers": [
@@ -112,8 +119,6 @@
   "combustion": {
     "covIdle": 0.08,
     "covLoad": 0.02,
-    "afterfire": false,
-    "richness": 0.5,
     "noise": 1.0,
     "seed": 1
   }

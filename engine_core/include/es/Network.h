@@ -9,7 +9,9 @@
 
 namespace es {
 
-enum class InjectPoint { Collector = 0, Throttle, Turbine, Compressor, Count };
+// Volume-velocity sources at fixed nodes. Muffler: where the mid pipe enters the
+// muffler; Tailpipe: where the muffler's outlet meets the tailpipe(s).
+enum class InjectPoint { Collector = 0, Throttle, Turbine, Compressor, Muffler, Tailpipe, Count };
 
 // Loss mechanisms beyond wall friction (DESIGN §5.5); each can be switched
 // off for measurement.
@@ -43,6 +45,8 @@ class Network {
   void inject(InjectPoint p, float U) { injectU_[int(p)] = U; }
   void tick();  // one base-rate sample: runs `oversample` internal steps
   float valveFlow(int cyl) const { return valves_[cyl].U; }
+  // the part of valveFlow that came from setValveFlow (not through the valve)
+  float valveExtFlow(int cyl) const { return valves_[cyl].Uext; }
   float valvePressure(int cyl) const { return valves_[cyl].pj; }
   float headerY(int cyl) const { return pipes_[valvePipe_[cyl]].Y(); }
   // Pressure the valve end would see if blocked: twice the arriving wave.

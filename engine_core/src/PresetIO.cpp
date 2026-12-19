@@ -14,6 +14,9 @@ NLOHMANN_JSON_SERIALIZE_ENUM(Crossover, {{Crossover::None, "none"}, {Crossover::
 NLOHMANN_JSON_SERIALIZE_ENUM(Muffler, {{Muffler::StraightThrough, "straight_through"},
                                        {Muffler::Chambered, "chambered"},
                                        {Muffler::TurboStyle, "turbo"}})
+NLOHMANN_JSON_SERIALIZE_ENUM(FuelSystem, {{FuelSystem::Carburettor, "carburettor"},
+                                          {FuelSystem::Port, "port"}, {FuelSystem::Direct, "direct"}})
+NLOHMANN_JSON_SERIALIZE_ENUM(CutMode, {{CutMode::Fuel, "fuel"}, {CutMode::Spark, "spark"}})
 
 static json pipe(const PipeSpec& p) { return {{"length", p.length}, {"diameter", p.diameter}}; }
 static PipeSpec pipe(const json& j, PipeSpec d) {
@@ -34,7 +37,15 @@ std::string serializeConfig(const CarConfig& c) {
         {"bore", e.bore}, {"stroke", e.stroke}, {"conRod", e.conRod},
         {"compressionRatio", e.compressionRatio},
         {"valves", {{"evo", e.valves.evoDeg}, {"evc", e.valves.evcDeg}, {"ivo", e.valves.ivoDeg}, {"ivc", e.valves.ivcDeg}}},
-        {"redlineRpm", e.redlineRpm}, {"idleRpm", e.idleRpm}, {"inertia", e.inertia}, {"peakBmep", e.peakBmep}}},
+        {"redlineRpm", e.redlineRpm}, {"idleRpm", e.idleRpm}, {"inertia", e.inertia}, {"peakBmep", e.peakBmep},
+        {"fuel", [&] {
+           json f = {{"system", e.fuel.system}, {"overrunCut", e.fuel.overrunCut},
+                     {"overrunRetardDeg", e.fuel.overrunRetardDeg}, {"limiter", e.fuel.limiter}};
+           if (e.fuel.filmX >= 0.f) f["filmX"] = e.fuel.filmX;
+           if (e.fuel.filmTauS > 0.f) f["filmTauS"] = e.fuel.filmTauS;
+           if (!e.fuel.source.empty()) f["source"] = e.fuel.source;
+           return f;
+         }()}}},
       {"exhaust",
        {{"headers", heads}, {"collector", x.collector}, {"crossover", x.crossover},
         {"secondary", pipe(x.secondary)}, {"midPipe", pipe(x.midPipe)}, {"crossPipe", pipe(x.crossPipe)},
@@ -51,7 +62,6 @@ std::string serializeConfig(const CarConfig& c) {
         {"brakeTorqueMax", c.car.brakeTorqueMax}}},
       {"combustion",
        {{"covIdle", c.combustion.covIdle}, {"covLoad", c.combustion.covLoad},
-        {"afterfire", c.combustion.afterfire}, {"richness", c.combustion.richness},
         {"noise", c.combustion.noise}, {"seed", c.combustion.seed}}},
       {"turbo",
        {{"fitted", c.turbo.fitted}, {"compressorDiameter", c.turbo.compressorDiameter},
@@ -89,6 +99,23 @@ std::optional<CarConfig> parseConfig(std::string_view text, std::string* err) {
     e.redlineRpm = je.value("redlineRpm", e.redlineRpm); e.idleRpm = je.value("idleRpm", e.idleRpm);
     e.inertia = je.value("inertia", e.inertia);
     e.peakBmep = je.value("peakBmep", e.peakBmep);
+    if (je.contains("fuel")) {
+      const json& f = je["fuel"];
+      const std::string sys = f.value("system", std::string("port"));
+      if (sys != "carburettor" && sys != "port" && sys != "direct")
+        return fail("engine.fuel: system must be carburettor, port or direct");
+      const std::string lim = f.value("limiter", std::string("fuel"));
+      if (lim != "fuel" && lim != "spark") return fail("engine.fuel: limiter must be fuel or spark");
+      e.fuel.system = json(sys).get<FuelSystem>();
+      e.fuel.limiter = json(lim).get<CutMode>();
+      e.fuel.overrunCut = f.value("overrunCut", e.fuel.overrunCut);
+      e.fuel.overrunRetardDeg = f.value("overrunRetardDeg", e.fuel.overrunRetardDeg);
+      e.fuel.filmX = f.value("filmX", e.fuel.filmX);
+      e.fuel.filmTauS = f.value("filmTauS", e.fuel.filmTauS);
+      e.fuel.source = f.value("source", std::string());
+      if (e.fuel.overrunRetardDeg < 0.f || e.fuel.overrunRetardDeg > 90.f)
+        return fail("engine.fuel: overrunRetardDeg out of range (0-90)");
+    }
     if (e.peakBmep < 3e5f || e.peakBmep > 3e6f) return fail("engine: peakBmep out of range (0.3-3 MPa)");
     if (e.cylinders < 1 || e.cylinders > 16) return fail("engine: cylinders must be 1..16");
     if ((int)e.crankPinDeg.size() != e.cylinders || (int)e.firingOrder.size() != e.cylinders ||
@@ -143,8 +170,6 @@ std::optional<CarConfig> parseConfig(std::string_view text, std::string* err) {
     const json jb = j.value("combustion", json::object());
     c.combustion.covIdle = jb.value("covIdle", c.combustion.covIdle);
     c.combustion.covLoad = jb.value("covLoad", c.combustion.covLoad);
-    c.combustion.afterfire = jb.value("afterfire", c.combustion.afterfire);
-    c.combustion.richness = jb.value("richness", c.combustion.richness);
     c.combustion.noise = jb.value("noise", c.combustion.noise);
     c.combustion.seed = jb.value("seed", c.combustion.seed);
 

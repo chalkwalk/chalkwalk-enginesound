@@ -46,6 +46,8 @@ struct EngineState {
   float load = 0;        // trapped charge relative to atmospheric (>1 with boost)
   float manifoldPa = 101325, throttle = 0, torqueNm = 0;
   bool fuelCut = false, running = false;
+  bool sparkCut = false;   // fuel metered, not fired (EngineCoreOut)
+  float retardDeg = 0;     // spark retard from MBT
   int gear = 0;
   float inputShaftOmega = 0, outputShaftOmega = 0, speedMs = 0;
   // turbo (DESIGN §6.3); zero without one

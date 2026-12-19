@@ -58,7 +58,14 @@
     },
     "redlineRpm": 8500,
     "idleRpm": 900,
-    "inertia": 0.35
+    "inertia": 0.35,
+    "fuel": {
+      "system": "direct",
+      "overrunCut": true,
+      "overrunRetardDeg": 0,
+      "limiter": "fuel",
+      "source": "Modern grand-touring V12: direct injection, overrun fuel cut-off, fuel-cut limiter (stock road calibration)"
+    }
   },
   "exhaust": {
     "headers": [
@@ -159,8 +166,6 @@
   "combustion": {
     "covIdle": 0.08,
     "covLoad": 0.02,
-    "afterfire": false,
-    "richness": 0.5,
     "noise": 1.0,
     "seed": 1
   },

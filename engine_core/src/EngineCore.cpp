@@ -8,6 +8,21 @@ constexpr float kAtm = 101325.f;
 float clampf(float x, float a, float b) { return std::min(std::max(x, a), b); }
 }  // namespace
 
+FuelDecision fuelDecision(const FuelSpec& f, bool overrun, bool limiter, bool running) {
+  FuelDecision d;
+  if (!running) { d.fuelCut = true; return d; }
+  if (overrun && f.system != FuelSystem::Carburettor) {
+    if (f.overrunRetardDeg > 0.f) d.retardDeg = f.overrunRetardDeg;
+    else if (f.overrunCut) d.fuelCut = true;
+  }
+  // a carburettor cannot stop its fuel, so its limiter can only cut the spark
+  if (limiter) {
+    if (f.limiter == CutMode::Spark || f.system == FuelSystem::Carburettor) d.sparkCut = true;
+    else d.fuelCut = true;
+  }
+  return d;
+}
+
 EngineCore::EngineCore(const EngineSpec& e) : e_(e), vd_(displacement(e)) {
   for (float r = 500; r <= e_.redlineRpm; r += 100)
     peakTorque_ = std::max(peakTorque_, wotBmep(r) * vd_ / (4.f * float(M_PI)));
@@ -61,11 +76,12 @@ EngineCoreOut EngineCore::step(float dt, float rpm, float pedal, float aheadPa, 
   // threshold by the wheels cuts and refires cycle by cycle (audible misses).
   if (pedal >= 0.02f || rpm < 1.15f * e_.idleRpm) overrun_ = false;
   else if (rpm > 1.4f * e_.idleRpm && idleAir_ <= 0.f) overrun_ = true;
-  o.fuelCut = limiter_ || overrun_ || !running;
+  const FuelDecision fd = fuelDecision(e_.fuel, overrun_, limiter_, running);
+  o.fuelCut = fd.fuelCut; o.sparkCut = fd.sparkCut; o.retardDeg = fd.retardDeg;
 
   // indicated work above the charge needed to overcome residuals and heat loss
   const float eff = clampf((o.load - 0.18f) / 0.82f, 0.f, 2.f);
-  o.indicatedNm = o.fuelCut ? 0.f : wotBmep(rpm) * eff * torqueScale;
+  o.indicatedNm = (o.fuelCut || o.sparkCut) ? 0.f : wotBmep(rpm) * eff * torqueScale;
   const float fmep = (0.02f + 1.5e-5f * rpm) * 1e6f;
   const float pmep = kAtm - manifoldPa_;
   o.torqueNm = o.indicatedNm - (rpm > 0.f ? (fmep + pmep) * torqueScale : 0.f);

@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 #include <vector>
 
 namespace es {
@@ -9,6 +10,29 @@ enum class Layout { Inline, V, Flat, Single };
 struct ValveTiming {
   float evoDeg = 130, evcDeg = 370, ivoDeg = 350, ivcDeg = 590;
 };
+
+// How fuel reaches the cylinders and what the engine's control does with it
+// (DESIGN §6.1.1). This decides whether, why and when unburnt fuel reaches the
+// exhaust: it is part of the engine's specification, not a "pops" setting.
+enum class FuelSystem { Carburettor, Port, Direct };
+enum class CutMode { Fuel, Spark };  // what a rev limiter cuts
+struct FuelSpec {
+  FuelSystem system = FuelSystem::Port;
+  // injection only: the ECU stops the fuel on overrun (a carburettor cannot)
+  bool overrunCut = true;
+  // a tuned "pops" map: fuel kept on overrun and the spark retarded this many
+  // degrees from MBT, so the burn is still going when the exhaust valve opens
+  float overrunRetardDeg = 0;
+  CutMode limiter = CutMode::Fuel;
+  // the fuel film on the port and manifold walls (Aquino, SAE 810494, the "x-tau"
+  // model): the fraction X of the metered fuel that lands on the wall, and the
+  // time the film takes to evaporate. Negative: the system's default.
+  float filmX = -1, filmTauS = -1;
+  std::string source;  // where this engine's fuel system and strategy come from
+};
+// The wall-film defaults per system (DESIGN §6.1.1).
+float filmFraction(const FuelSpec&);
+float filmTau(const FuelSpec&);
 
 struct EngineSpec {
   Layout layout = Layout::Inline;
@@ -25,6 +49,7 @@ struct EngineSpec {
   // full-load brake mean effective pressure at its peak (Pa): ~1.1 MPa for a
   // road engine, ~1.3 MPa for a sporting one (a 690 cc road single's 74 N·m)
   float peakBmep = 1.1e6f;
+  FuelSpec fuel;
 };
 
 // Angle of each cylinder's bore axis (deg), from layout, bank and bank angle.

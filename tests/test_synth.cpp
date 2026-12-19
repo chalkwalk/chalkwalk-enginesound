@@ -29,7 +29,7 @@ static void block(Synth& s, std::vector<float>& L, std::vector<float>& R, int n 
 TEST_CASE("master_output_bounded") {
   Synth s(FS);
   auto cfg = test::config(test::v12(), test::exhaustV12());
-  cfg->combustion.afterfire = true; cfg->combustion.richness = 1.f;
+  cfg->engine.fuel.system = FuelSystem::Carburettor;  // pops on every lift-off
   s.requestConfig(cfg); s.pollConfig();
   std::vector<float> L, R;
   float peak = 0;

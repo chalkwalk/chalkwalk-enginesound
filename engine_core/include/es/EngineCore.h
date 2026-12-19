@@ -7,8 +7,15 @@ struct EngineCoreOut {
   float torqueNm = 0;     // indicated minus friction and pumping
   float indicatedNm = 0;
   float manifoldPa = 101325, load = 1;
-  bool fuelCut = false;
+  bool fuelCut = false;   // no fuel metered this cycle
+  bool sparkCut = false;  // fuel metered but not fired (ignition-cut limiter)
+  float retardDeg = 0;    // spark retard from MBT (a "pops" map on overrun)
 };
+
+// What the engine's fuel system and control do in a given state: overrun (closed
+// pedal above the cut-off speed), at the limiter, or stopped (DESIGN §6.1.1).
+struct FuelDecision { bool fuelCut = false, sparkCut = false; float retardDeg = 0; };
+FuelDecision fuelDecision(const FuelSpec&, bool overrun, bool limiter, bool running);
 
 // The engine's air and torque: idle control, manifold pressure, rev limiter and
 // overrun fuel cut, indicated torque and losses. Shared by Vehicle (the sound's

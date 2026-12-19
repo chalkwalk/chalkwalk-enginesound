@@ -480,8 +480,16 @@ static void panelEditors(App& a, double now) {
       ch |= ImGui::SliderFloat("variation at idle", &b.covIdle, 0, 0.3f);
       ch |= ImGui::SliderFloat("variation at load", &b.covLoad, 0, 0.2f);
       ch |= ImGui::SliderFloat("flow noise", &b.noise, 0, 4);
-      ch |= ImGui::Checkbox("afterfire on overrun", &b.afterfire);
-      ch |= ImGui::SliderFloat("richness", &b.richness, 0, 1);
+      auto& f = a.cfg.engine.fuel;
+      int sys = int(f.system);
+      if (ImGui::Combo("fuel system", &sys, "carburettor\0port injection\0direct injection\0")) { f.system = FuelSystem(sys); ch = true; }
+      if (f.system != FuelSystem::Carburettor) {
+        ch |= ImGui::Checkbox("fuel cut on overrun", &f.overrunCut);
+        ch |= ImGui::SliderFloat("overrun spark retard (pops map)", &f.overrunRetardDeg, 0, 80, "%.0f deg");
+        int lim = int(f.limiter);
+        if (ImGui::Combo("limiter cuts", &lim, "fuel\0spark\0")) { f.limiter = CutMode(lim); ch = true; }
+      }
+      if (!f.source.empty()) ImGui::TextWrapped("source: %s", f.source.c_str());
       ImGui::EndTabItem();
     }
     if (ImGui::BeginTabItem("Turbo")) {

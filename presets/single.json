@@ -26,7 +26,14 @@
     "redlineRpm": 8000,
     "idleRpm": 1200,
     "inertia": 0.05,
-    "peakBmep": 1300000
+    "peakBmep": 1300000,
+    "fuel": {
+      "system": "carburettor",
+      "overrunCut": false,
+      "overrunRetardDeg": 0,
+      "limiter": "spark",
+      "source": "Air-cooled road single (motorcycle-derived): carburettor and a CDI ignition whose limiter cuts the spark"
+    }
   },
   "exhaust": {
     "headers": [
@@ -81,8 +88,6 @@
   "combustion": {
     "covIdle": 0.08,
     "covLoad": 0.02,
-    "afterfire": false,
-    "richness": 0.5,
     "noise": 1.0,
     "seed": 1
   },

@@ -28,7 +28,14 @@
     },
     "redlineRpm": 5500,
     "idleRpm": 900,
-    "inertia": 0.12
+    "inertia": 0.12,
+    "fuel": {
+      "system": "carburettor",
+      "overrunCut": false,
+      "overrunRetardDeg": 0,
+      "limiter": "spark",
+      "source": "45-degree road V-twin (motorcycle-derived): carburettors and a CDI ignition whose limiter cuts the spark"
+    }
   },
   "exhaust": {
     "headers": [
@@ -89,8 +96,6 @@
   "combustion": {
     "covIdle": 0.08,
     "covLoad": 0.02,
-    "afterfire": false,
-    "richness": 0.5,
     "noise": 1.0,
     "seed": 1
   },

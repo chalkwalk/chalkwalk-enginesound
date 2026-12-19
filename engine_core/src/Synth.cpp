@@ -80,7 +80,7 @@ void Synth::pollConfig() {
   NetworkOptions netOpt;
   netOpt.turbine = cfg->turbo.fitted;
   inst->net = Network::build(cfg->engine, cfg->exhaust, fs_, os_, netOpt);
-  auto comb = std::make_unique<Combustion>(cfg->engine, fs_, cfg->combustion);
+  auto comb = std::make_unique<Combustion>(cfg->engine, fs_, cfg->combustion, cfg->exhaust);
   const Combustion* combPtr = comb.get();
   inst->comb = combPtr;
   inst->layers.push_back(std::move(comb));                                   // 0: owns the exhaust's open ends

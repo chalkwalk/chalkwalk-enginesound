@@ -95,3 +95,26 @@ IntakeSpec defaultIntake(const EngineSpec& e) {
   return in;
 }
 }  // namespace es
+
+namespace es {
+// Wall-film defaults. Priors inside the ranges the x-tau literature reports for a
+// warm engine (Aquino, SAE 810494; Hendricks and Sorenson, SAE 900616): port
+// injection X ~0.2-0.4 with tau ~0.1-0.5 s; a carburettor wets the whole
+// manifold (more film, slower); direct injection only the piston crown.
+float filmFraction(const FuelSpec& f) {
+  if (f.filmX >= 0.f) return f.filmX;
+  switch (f.system) {
+    case FuelSystem::Carburettor: return 0.5f;
+    case FuelSystem::Direct: return 0.05f;
+    default: return 0.25f;
+  }
+}
+float filmTau(const FuelSpec& f) {
+  if (f.filmTauS > 0.f) return f.filmTauS;
+  switch (f.system) {
+    case FuelSystem::Carburettor: return 0.5f;
+    case FuelSystem::Direct: return 0.05f;
+    default: return 0.2f;
+  }
+}
+}  // namespace es

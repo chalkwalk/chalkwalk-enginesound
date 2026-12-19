@@ -40,7 +40,14 @@
     },
     "redlineRpm": 6800,
     "idleRpm": 750,
-    "inertia": 0.2
+    "inertia": 0.2,
+    "fuel": {
+      "system": "port",
+      "overrunCut": true,
+      "overrunRetardDeg": 0,
+      "limiter": "fuel",
+      "source": "Road saloon. Port injection with overrun fuel cut-off and a fuel-cut rev limiter, the norm for a road petrol engine since the 1990s (Bosch, Gasoline Engine Management, overrun fuel cutoff)"
+    }
   },
   "exhaust": {
     "headers": [
@@ -117,8 +124,6 @@
   "combustion": {
     "covIdle": 0.08,
     "covLoad": 0.02,
-    "afterfire": false,
-    "richness": 0.5,
     "noise": 1.0,
     "seed": 1
   },

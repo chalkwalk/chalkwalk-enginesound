@@ -101,6 +101,7 @@ struct NetworkBuilder {
       p = joinTo(p, {core});
       p = joinTo(p, {pipe({0.3f, x.midPipe.diameter}, 0.05f)});
     }
+    const size_t mufflerNode = N.nodes_.size();  // the first node the muffler adds
     switch (x.muffler) {
       case Muffler::StraightThrough: {
         // perforated core in packing: absorption ~40 dB/m above ~500 Hz
@@ -121,10 +122,13 @@ struct NetworkBuilder {
         break;
       }
     }
+    if (mufflerNode < N.nodes_.size()) N.nodes_[mufflerNode].inject = int(InjectPoint::Muffler);
     // outlets: one tailpipe, or split into two
+    const size_t tailNode = N.nodes_.size();
     Ups tails;
     if (outlets <= 1) tails = joinTo(p, {N.addPipe(x.tailpipe, 1.f)});
     else tails = joinTo(p, {N.addPipe(x.tailpipe, 1.f), N.addPipe(x.tailpipe, 1.f)});
+    N.nodes_[tailNode].inject = int(InjectPoint::Tailpipe);
     for (size_t i = 0; i < tails.size(); ++i) {
       int node = N.addNode(Kind::Open, {tails[i]});
       const float r = 0.5f * x.tailpipe.diameter;
