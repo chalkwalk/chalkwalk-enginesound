@@ -33,6 +33,7 @@ struct Controls {
   // turbo still run here
   bool external = false;
   float externalRpm = 0, externalSpeedMs = 0;
+  bool externalRunning = true;  // false: the outside engine has stopped (no firing; the crank only turned)
   TyreContact tyres[4];  // FL, FR, RL, RR (external mode only)
 };
 

@@ -67,13 +67,13 @@ const EngineState& Vehicle::step() {
     stepTurbo();
   } else if (ctl_.external) {
     // Follow the outside driveline: its physics integrates the crank.
-    s_.running = true;
+    s_.running = ctl_.externalRunning;
     s_.throttle = ctl_.throttle;
     stepTurbo();
     const float ahead = turbo_.fitted() ? turbo_.state().chargePa : kAtm;
     s_.rpm = slew(s_.rpm, std::max(ctl_.externalRpm, 0.f), 200000.f * dt);  // smooths frame steps
     s_.omega = s_.rpm / kRadToRpm;
-    const EngineCoreOut o = core_.step(dt, s_.rpm, ctl_.throttle, ahead, true);
+    const EngineCoreOut o = core_.step(dt, s_.rpm, ctl_.throttle, ahead, ctl_.externalRunning);
     s_.manifoldPa = o.manifoldPa; s_.load = o.load; s_.fuelCut = o.fuelCut; s_.torqueNm = o.torqueNm;
     s_.sparkCut = o.sparkCut; s_.retardDeg = o.retardDeg;
     s_.gear = std::min<int>(std::max(ctl_.gear, 0), (int)car_.gearRatios.size());
