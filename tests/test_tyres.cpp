@@ -91,6 +91,7 @@ TEST_CASE("no_scrub_while_the_tyre_grips") {
 TEST_CASE("gravel_crunches_without_squeal") {
   TyreContact t = squealing();
   t.surface = 3;
+  t.slipSpeed = 10.f;  // a slide (`Rolling` has the rolling)
   CHECK(Tyres::squealDrive(t) == 0.f);
   const auto x = run(t, 1.f);
   CHECK(rms(x, 12000) > 0.2);

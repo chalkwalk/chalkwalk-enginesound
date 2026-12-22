@@ -56,8 +56,27 @@ TEST_CASE("rolling_noise_has_the_eu_methods_spectrum") {
   }
 }
 
-TEST_CASE("rolling_noise_needs_tarmac_under_a_turning_wheel") {
-  for (double v : octaves(100.f, 2)) CHECK(v < 0.0);         // grass: the tyres layer's
+// Owner, 2026-12-22: no rolling noise on grass or gravel; grass a little quieter than tarmac, gravel louder and of another timbre.
+// Gravel is measured (Leipus et al. 2010: +3-4 dB(A) at 50 km/h, +2 at 70); grass is a prior.
+TEST_CASE("grass_rolls_quieter_and_gravel_louder_than_tarmac") {
+  const double aw[8] = {-26.2, -16.1, -8.6, -3.2, 0, 1.2, 1.0, -1.1};
+  auto sum = [&](const std::vector<double>& e, int from, int to) {
+    double p = 0;
+    for (int b = from; b < to; ++b) p += std::pow(10, (e[size_t(b)] + aw[b]) / 10);
+    return 10 * std::log10(p);
+  };
+  for (float kmh : {30.f, 60.f, 120.f}) {
+    const auto road = octaves(kmh, 0), grass = octaves(kmh, 2), gravel = octaves(kmh, 3);
+    const double r = sum(road, 0, 8), g = sum(grass, 0, 8) - r, s = sum(gravel, 0, 8) - r;
+    MESSAGE(kmh << " km/h, over tarmac: grass " << g << ", gravel " << s << " dB(A)");
+    CHECK(g > -4.5); CHECK(g < -1.5);
+    CHECK(s > 1.8); CHECK(s < 4.2);
+    CHECK(gravel[2] - road[2] > 6);  // 250 Hz: rough ground
+    CHECK(grass[5] - road[5] < -4);  // 2 kHz: no tread slap
+  }
+}
+
+TEST_CASE("rolling_noise_needs_a_turning_wheel_on_the_ground") {
   for (double v : octaves(100.f, 0, 0.f)) CHECK(v < 0.0);    // in the air
   for (double v : octaves(0.f)) CHECK(v < 0.0);              // parked
 }

@@ -65,7 +65,8 @@ void Tyres::pre(const EngineState& s, Network&) {
     const bool off = t.surface >= 2 && t.load > 0.f;
     const float sq = squealDrive(t);
     const float sc = scrubDrive(t);
-    const float of = off ? smooth(0.5f, 25.f, t.rollSpeed + t.slipSpeed) * std::min(t.load / kFz0, 2.f) : 0.f;
+    // (sliding only: `Rolling` has the rolling)
+    const float of = off ? smooth(0.5f, 12.f, t.slipSpeed) * std::min(t.load / kFz0, 2.f) : 0.f;
     w.sq += a * (sq - w.sq);
     w.sc += a * (sc - w.sc);
     w.off += a * (of - w.off);
