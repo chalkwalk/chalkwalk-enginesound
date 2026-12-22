@@ -4,7 +4,7 @@
 
 namespace es {
 
-// Cabin: at the driver's head (setEar), but with no glass or body in the way yet
+// Cabin: at the driver's head (setEar), in the open or shut in by glass and body (setClosed)
 enum class ListenerPos { ExteriorRear, EngineBay, Cabin };
 
 // Mixes sources to stereo at a listener position facing forward: gain 1/r, delay
@@ -22,6 +22,9 @@ class Listener {
   void setPosition(ListenerPos);
   // the driver's head, for Cabin: m from the middle of the wheelbase, forward, left and up from the road
   void setEar(float x, float y, float z) { ear_[0] = x; ear_[1] = y; ear_[2] = z; if (pos_ == ListenerPos::Cabin) layout(); }
+  // Cabin only. Closed: every source comes in through the body, quieter and duller, part of it straight to
+  // the ears and the rest off the cabin's surfaces (DESIGN §7). Open (a roadster, a single-seater): neither
+  void setClosed(bool c) { closed_ = c; }
   int sourceCount() const { return int(taps_.size()); }
   // src: one pressure at 1 m per source, in the order above
   void process(const float* src, float& L, float& R);
@@ -41,6 +44,21 @@ class Listener {
   float hb0_, hb1_, hb2_, ha1_, ha2_;
   float hx_[2][2] = {}, hy_[2][2] = {};
   float highpass(int ch, float x);
+  bool closed_ = false;
+  // the body: a gain and a third-order low-pass, for each ear and for the cabin's reflections
+  struct Shell { float x1 = 0, y1 = 0, u1 = 0, u2 = 0, v1 = 0, v2 = 0; };
+  Shell shell_[3];
+  float s1b_ = 0, s1a_ = 0, s2b_ = 0, s2a1_ = 0, s2a2_ = 0;
+  float through(Shell&, float x) const;
+  // the reflections: eight paths across the cabin, each feeding all
+  static constexpr int kPaths = 8;
+  static constexpr unsigned kRoom = 1024;  // samples; over 4.8 m at 48 kHz
+  std::vector<float> room_[kPaths];
+  int roomLen_[kPaths] = {};
+  float roomKeep_[kPaths] = {}, roomGain_ = 1.f, shellGain_ = 1.f, directGain_ = 1.f, sideK_ = 0, midLp_ = 0, sideLp_ = 0;
+  unsigned rw_ = 0;
+  void reflect(float in, float& mid, float& side);
+  void enter(float mono, float& L, float& R);
 };
 
 }  // namespace es

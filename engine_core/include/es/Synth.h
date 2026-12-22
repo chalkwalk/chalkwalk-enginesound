@@ -37,6 +37,8 @@ class Synth {
   void setListener(ListenerPos p) { listener_.store(int(p)); }
   // the driver's head, for ListenerPos::Cabin (Listener::setEar)
   void setEar(float x, float y, float z) { ear_[0].store(x); ear_[1].store(y); ear_[2].store(z); }
+  // whether glass and body shut the driver in (Listener::setClosed)
+  void setClosed(bool c) { closed_.store(c); }
   void setLayer(int i, const LayerControl& c);
   void setMasterGain(float g) { masterGain_.store(g); }
   void process(float* L, float* R, int n);               // RT thread
@@ -57,6 +59,7 @@ class Synth {
   std::atomic<int> listener_{0};
   std::atomic<float> ear_[3] = {-0.40f, 0.36f, 1.10f};
   std::atomic<float> masterGain_{0.3f};
+  std::atomic<bool> closed_{false};
   LayerControl layerCtl_[kMaxLayers];
   std::atomic<unsigned> layerSeq_{0};
   std::mutex pendingMu_;  // guards pending_ (non-RT side only)

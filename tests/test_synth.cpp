@@ -67,6 +67,8 @@ TEST_CASE("no_alloc_in_process") {
   Synth s(FS);
   s.requestConfig(test::config(test::v8cross(), test::exhaustV8())); s.pollConfig();
   std::vector<float> L(256), R(256);
+  s.setListener(ListenerPos::Cabin);
+  s.setClosed(true);
   s.process(L.data(), R.data(), 256);  // swap-in happens here
   long before = gAllocs.load();
   for (int i = 0; i < 1000; ++i) s.process(L.data(), R.data(), 256);

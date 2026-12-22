@@ -1,0 +1,83 @@
+#include <doctest/doctest.h>
+#include "TestConfigs.h"
+#include "es/Listener.h"
+#include <cmath>
+#include <vector>
+
+using namespace es;
+
+namespace {
+constexpr float FS = 48000.f;
+
+// ear levels, dB, of one source ringing over a band of tones (so no single reflection decides it)
+struct Ears { double l, r; };
+Ears hear(bool closed, float hz, RadiatorTap tap, ListenerPos pos = ListenerPos::Cabin) {
+  static auto net = Network::build(test::i4(), test::exhaustI4(), FS, 2);
+  double a = 0, b = 0;
+  for (int k = 0; k < 12; ++k) {
+    Listener li(*net, FS, {tap});
+    li.setClosed(closed);
+    li.setPosition(pos);
+    std::vector<float> src(size_t(li.sourceCount()), 0.f);
+    const float f = hz * std::pow(2.f, (float(k) - 5.5f) / 24.f);
+    for (int i = 0; i < 14400; ++i) {
+      src.back() = std::sin(2 * float(M_PI) * f * float(i) / FS);
+      float l, r;
+      li.process(src.data(), l, r);
+      if (i >= 4800) { a += double(l) * l; b += double(r) * r; }
+    }
+  }
+  return {10 * std::log10(a), 10 * std::log10(b)};
+}
+double both(Ears e) { return 10 * std::log10(std::pow(10, e.l / 10) + std::pow(10, e.r / 10)); }
+const RadiatorTap ahead{2.0f, 0.36f, 1.1f, false}, left{-0.4f, 2.0f, 1.1f, false};
+}  // namespace
+
+// The measured difference with the windows up: 15-20 dB to 1.6 kHz, 50 dB at 10 kHz (DESIGN §7)
+TEST_CASE("a_closed_car_keeps_sound_out_as_measured") {
+  for (float hz : {125.f, 250.f, 500.f, 1000.f, 1600.f, 4000.f, 8000.f, 10000.f}) {
+    const double d = both(hear(false, hz, ahead)) - both(hear(true, hz, ahead));
+    MESSAGE(hz << " Hz: " << d << " dB quieter inside");
+    CAPTURE(hz);
+    if (hz <= 1600.f) { CHECK(d > 13.0); CHECK(d < 22.0); }
+    if (hz == 10000.f) CHECK(std::fabs(d - 50.0) < 4.0);
+  }
+}
+
+// Reflections reach both ears: a closed cabin leans less than the open air, and hardly at all in the lows
+TEST_CASE("a_cabin_evens_out_the_ears") {
+  for (float hz : {63.f, 125.f, 250.f, 500.f, 1000.f, 2000.f, 4000.f}) {
+    const Ears o = hear(false, hz, left), c = hear(true, hz, left);
+    MESSAGE(hz << " Hz from the left: open " << o.l - o.r << " dB, closed " << c.l - c.r);
+    CAPTURE(hz);
+    // (a small cabin is uneven below ~1 kHz: a half octave may lean a little more than in the open)
+    CHECK(std::fabs(c.l - c.r) < std::fabs(o.l - o.r) + 2.0);
+    if (hz >= 1000.f) CHECK(std::fabs(c.l - c.r) < 0.7 * std::fabs(o.l - o.r));
+  }
+}
+
+TEST_CASE("a_cabins_sound_dies_away_in_under_a_tenth_of_a_second") {
+  auto net = Network::build(test::i4(), test::exhaustI4(), FS, 2);
+  Listener li(*net, FS, {ahead});
+  li.setClosed(true);
+  li.setPosition(ListenerPos::Cabin);
+  std::vector<float> src(size_t(li.sourceCount()), 0.f);
+  // a short 1 kHz burst: the energy left after 20 and 60 ms
+  std::vector<double> e;
+  for (int i = 0; i < 9600; ++i) {
+    src.back() = i < 480 ? std::sin(2 * float(M_PI) * 1000.f * float(i) / FS) : 0.f;
+    float l, r;
+    li.process(src.data(), l, r);
+    e.push_back(double(l) * l + double(r) * r);
+  }
+  auto after = [&](float t) { double s = 0; for (size_t i = 480 + 480 + size_t(t * FS); i < e.size(); ++i) s += e[i]; return 10 * std::log10(s + 1e-30); };
+  const double t60 = 60.0 * 0.03 / (after(0.f) - after(0.03f));
+  MESSAGE("decay time " << t60 << " s");
+  CHECK(t60 > 0.04);
+  CHECK(t60 < 0.10);
+}
+
+TEST_CASE("outside_the_car_a_cabin_changes_nothing") {
+  for (auto pos : {ListenerPos::ExteriorRear, ListenerPos::EngineBay})
+    CHECK(both(hear(true, 1000.f, ahead, pos)) == both(hear(false, 1000.f, ahead, pos)));
+}

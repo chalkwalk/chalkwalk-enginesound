@@ -119,6 +119,7 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
     for (int k = 0; k < 3; ++k) I.ear[k] = ear_[k].load();
     I.listener->setEar(I.ear[0], I.ear[1], I.ear[2]);
   }
+  I.listener->setClosed(closed_.load());
   I.vehicle->setControls(c);
   bool anySolo = false;
   for (int i = 0; i < (int)I.layers.size(); ++i) anySolo = anySolo || layerCtl_[i].solo;
