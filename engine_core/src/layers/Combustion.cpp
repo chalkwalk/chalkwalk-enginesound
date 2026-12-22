@@ -87,6 +87,10 @@ Combustion::Combustion(const EngineSpec& e, float fs, CombustionParams p, const 
   // third of the rod (~0.2 kg) for a typical 86 mm road engine, scaled with bore³
   recipMass_ = 0.63f * std::pow(e.bore / 0.086f, 3.f);
   pistonArea_ = 0.25f * float(M_PI) * e.bore * e.bore;
+  for (int c = 0; c < e.cylinders; ++c) {
+    const float a = boreAxisDeg(e, c) * float(M_PI) / 180.f;
+    axisUp_.push_back(std::cos(a)); axisSide_.push_back(std::sin(a));
+  }
 }
 
 float Combustion::uni() { return float(rng_()) / float(rng_.max()); }
@@ -126,7 +130,7 @@ void Combustion::pre(const EngineState& s, Network& net) {
     return k.heat;
   };
 
-  crankTorque_ = 0;
+  crankTorque_ = shakeUp_ = shakeSide_ = 0;
   float kgS = 0.f;  // out through the exhaust valves
   for (int c = 0; c < e_.cylinders; ++c) {
     Cyl& k = cyl_[c];
@@ -288,6 +292,8 @@ void Combustion::pre(const EngineState& s, Network& net) {
       const float dV = vs.dv, d2V = vs.d2v;
       const float w = s.crankOmega;
       crankTorque_ += (k.P - kAtm) * dV - recipMass_ * w * w * (dV / pistonArea_) * (d2V / pistonArea_);
+      const float push = recipMass_ * w * w * d2V / pistonArea_;
+      shakeUp_ += push * axisUp_[c]; shakeSide_ += push * axisSide_[c];
     }
   }
 

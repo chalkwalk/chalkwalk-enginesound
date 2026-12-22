@@ -11,7 +11,7 @@
 
 namespace es {
 
-constexpr int kMaxLayers = 8;
+constexpr int kMaxLayers = 9;
 
 struct Meters {
   EngineState state;
@@ -39,11 +39,13 @@ class Synth {
   void setEar(float x, float y, float z) { ear_[0].store(x); ear_[1].store(y); ear_[2].store(z); }
   // whether glass and body shut the driver in (Listener::setClosed)
   void setClosed(bool c) { closed_.store(c); }
+  // how stiffly the engine and the suspension are held to the body, 1 a road car's (Structure::setCar)
+  void setMounts(float engine, float suspension) { mounts_.store(engine); bushes_.store(suspension); }
   void setLayer(int i, const LayerControl& c);
   void setMasterGain(float g) { masterGain_.store(g); }
   void process(float* L, float* R, int n);               // RT thread
   bool readMeters(Meters& m) { return meters_.read(m); }
-  static int layerCount() { return 8; }  // combustion, block, intake, turbo, tyres, motor, wind, rolling
+  static int layerCount() { return 9; }  // combustion, block, intake, turbo, tyres, motor, wind, rolling, structure
   static const char* layerName(int i);
   bool ready() const { return current_ != nullptr || incoming_.load() != nullptr; }
 
@@ -60,6 +62,7 @@ class Synth {
   std::atomic<float> ear_[3] = {-0.40f, 0.36f, 1.10f};
   std::atomic<float> masterGain_{0.3f};
   std::atomic<bool> closed_{false};
+  std::atomic<float> mounts_{1.f}, bushes_{1.f};
   LayerControl layerCtl_[kMaxLayers];
   std::atomic<unsigned> layerSeq_{0};
   std::mutex pendingMu_;  // guards pending_ (non-RT side only)

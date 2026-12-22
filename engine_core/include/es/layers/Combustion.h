@@ -39,6 +39,9 @@ class Combustion : public Layer {
   // Torque on the crank as of the last pre() (N·m): each cylinder's gauge
   // pressure times dV/dθ, and the reciprocating parts' inertia, −m·ω²·x′·x″
   float crankTorque() const { return crankTorque_; }
+  // N, on the block from the reciprocating parts' inertia, all cylinders, upright and sideways
+  float shakeUp() const { return shakeUp_; }
+  float shakeSide() const { return shakeSide_; }
   // Debug: gauge pressure at EVO of the last cycles of cylinder 0 (ring).
   const std::vector<float>& evoLog() const { return evoLog_; }
   // cycles since construction: fired, misfired lean, rich, by dilution, spark cut
@@ -80,6 +83,8 @@ class Combustion : public Layer {
   std::vector<Cyl> cyl_;
   float dv_, portArea_, inletArea_ = 0, evo_ = 0, evc_ = 0;  // seat to seat, deg
   float refill_ = 0, exhaustKgS_ = 0, flowAlpha_ = 0;
+  std::vector<float> axisUp_, axisSide_;  // each bore's direction
+  float shakeUp_ = 0, shakeSide_ = 0;
   float crankTorque_ = 0, recipMass_ = 0, pistonArea_ = 0;
   std::minstd_rand rng_;
   std::vector<float> evoLog_;

@@ -6,6 +6,7 @@
 #include "es/layers/Turbo.h"
 #include "es/layers/Motor.h"
 #include "es/layers/Rolling.h"
+#include "es/layers/Structure.h"
 #include "es/layers/Tyres.h"
 #include "es/layers/Wind.h"
 #include <algorithm>
@@ -17,6 +18,7 @@ namespace es {
 struct Synth::Instance {
   std::shared_ptr<const CarConfig> cfg;
   std::unique_ptr<Vehicle> vehicle;
+  Structure* structure = nullptr;  // heard past the listener
   const Combustion* comb = nullptr;  // its crank torque turns the vehicle's crank
   std::unique_ptr<Network> net;
   std::vector<std::unique_ptr<Layer>> layers;
@@ -55,6 +57,7 @@ const char* Synth::layerName(int i) {
     case 5: return "motor";
     case 6: return "wind";
     case 7: return "rolling";
+    case 8: return "structure";
     default: return "?";
   }
 }
@@ -102,6 +105,9 @@ void Synth::pollConfig() {
   inst->layers.push_back(std::make_unique<Motor>(cfg->engine, fs_));  // 5: silent without a motor
   inst->layers.push_back(std::make_unique<Wind>(fs_));  // 6: silent without an outside physics
   inst->layers.push_back(std::make_unique<Rolling>(fs_));  // 7: likewise
+  auto structure = std::make_unique<Structure>(cfg->engine, fs_, cfg->engine.motor.fitted ? nullptr : combPtr);  // 8: reads the engine's forces
+  inst->structure = structure.get();
+  inst->layers.push_back(std::move(structure));
   inst->firstLayer = cfg->engine.motor.fitted ? 4 : 0;  // (an electric car has no engine to run)
   std::vector<RadiatorTap> points;
   for (auto& ly : inst->layers)
@@ -121,6 +127,8 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
     I.listener->setEar(I.ear[0], I.ear[1], I.ear[2]);
   }
   I.listener->setClosed(closed_.load());
+  I.structure->setCar(mounts_.load(), bushes_.load(), closed_.load());
+  const float seat = I.listenerPos == int(ListenerPos::Cabin) ? 1.f : 0.f;
   I.vehicle->setControls(c);
   bool anySolo = false;
   for (int i = 0; i < (int)I.layers.size(); ++i) anySolo = anySolo || layerCtl_[i].solo;
@@ -173,8 +181,9 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
     }
     float l, r;
     I.listener->process(I.src.data(), l, r);
-    L[i] = l;
-    R[i] = r;
+    const float body = seat * I.structure->atEar();  // through the seat and floor, past the listener's air
+    L[i] = l + body;
+    R[i] = r + body;
   }
   m.state = I.vehicle->state();
   m.layerCount = int(I.layers.size());
