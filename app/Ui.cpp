@@ -430,7 +430,7 @@ static void panelEditors(App& a, double now) {
     if (ImGui::BeginTabItem("Exhaust")) {
       const char* coll[] = {"all into one", "4-2-1 pairs", "per bank"};
       const char* cross[] = {"none", "H-pipe", "X-pipe"};
-      const char* muff[] = {"straight-through", "chambered", "turbo-style"};
+      const char* muff[] = {"straight-through", "chambered", "turbo-style", "none"};
       int cv = int(x.collector), xv = int(x.crossover), mv = int(x.muffler);
       if (ImGui::Combo("collector", &cv, coll, 3)) { x.collector = Collector(cv); ch = true; }
       if (ImGui::Combo("crossover", &xv, cross, 3)) { x.crossover = Crossover(xv); ch = true; }
@@ -446,7 +446,7 @@ static void panelEditors(App& a, double now) {
       if (x.cat) ch |= pipeEdit("cat body", x.catBody);
       ch |= pipeEdit("mid pipe", x.midPipe);
       ch |= ImGui::Checkbox("resonator", &x.resonator);
-      if (ImGui::Combo("muffler", &mv, muff, 3)) { x.muffler = Muffler(mv); ch = true; }
+      if (ImGui::Combo("muffler", &mv, muff, 4)) { x.muffler = Muffler(mv); ch = true; }
       ch |= ImGui::DragFloat("muffler volume", &x.mufflerVolume, 0.0005f, 0.002f, 0.08f, "%.4f m3");
       ch |= ImGui::DragFloat("muffler length", &x.mufflerLength, 0.005f, 0.1f, 1.2f, "%.3f m");
       ch |= pipeEdit("tailpipe", x.tailpipe);

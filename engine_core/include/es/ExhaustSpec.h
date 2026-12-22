@@ -6,7 +6,7 @@ namespace es {
 struct PipeSpec { float length = 0.5f, diameter = 0.05f; };
 enum class Collector { FourIntoOne, FourTwoOne, PerBank };  // FourIntoOne = all into one
 enum class Crossover { None, HPipe, XPipe };
-enum class Muffler { StraightThrough, Chambered, TurboStyle };
+enum class Muffler { StraightThrough, Chambered, TurboStyle, None };  // None: a plain pipe of its length
 
 struct ExhaustSpec {
   std::vector<PipeSpec> headers;  // one per cylinder, valve at end A

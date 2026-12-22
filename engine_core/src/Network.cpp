@@ -110,6 +110,9 @@ struct NetworkBuilder {
         p = joinTo(p, {core});
         break;
       }
+      case Muffler::None:
+        p = joinTo(p, {pipe({x.mufflerLength, x.midPipe.diameter}, 0.1f)});
+        break;
       case Muffler::Chambered:
       case Muffler::TurboStyle: {
         const bool turbo = x.muffler == Muffler::TurboStyle;

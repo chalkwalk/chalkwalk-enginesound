@@ -14,7 +14,8 @@ NLOHMANN_JSON_SERIALIZE_ENUM(Crossover, {{Crossover::None, "none"}, {Crossover::
                                          {Crossover::XPipe, "x_pipe"}})
 NLOHMANN_JSON_SERIALIZE_ENUM(Muffler, {{Muffler::StraightThrough, "straight_through"},
                                        {Muffler::Chambered, "chambered"},
-                                       {Muffler::TurboStyle, "turbo"}})
+                                       {Muffler::TurboStyle, "turbo"},
+                                       {Muffler::None, "none"}})
 NLOHMANN_JSON_SERIALIZE_ENUM(FuelSystem, {{FuelSystem::Carburettor, "carburettor"},
                                           {FuelSystem::Port, "port"}, {FuelSystem::Direct, "direct"}})
 NLOHMANN_JSON_SERIALIZE_ENUM(CutMode, {{CutMode::Fuel, "fuel"}, {CutMode::Spark, "spark"}})
@@ -169,6 +170,10 @@ std::optional<CarConfig> parseConfig(std::string_view text, std::string* err) {
     x.crossPipe = pipe(jx.value("crossPipe", json()), x.crossPipe);
     x.cat = jx.value("cat", x.cat); x.catBody = pipe(jx.value("catBody", json()), x.catBody);
     x.resonator = jx.value("resonator", x.resonator); x.muffler = jx.value("muffler", x.muffler);
+    // (an unknown name would quietly become the first in its list)
+    if (jx.contains("muffler") && nlohmann::json(x.muffler) != jx["muffler"]) return fail("exhaust: unknown muffler type");
+    if (jx.contains("collector") && nlohmann::json(x.collector) != jx["collector"]) return fail("exhaust: unknown collector type");
+    if (jx.contains("crossover") && nlohmann::json(x.crossover) != jx["crossover"]) return fail("exhaust: unknown crossover type");
     x.mufflerVolume = jx.value("mufflerVolume", x.mufflerVolume);
     x.mufflerLength = jx.value("mufflerLength", x.mufflerLength);
     x.outlets = jx.value("outlets", x.outlets); x.tailpipe = pipe(jx.value("tailpipe", json()), x.tailpipe);
