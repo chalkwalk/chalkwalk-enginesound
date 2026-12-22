@@ -114,7 +114,7 @@ static std::shared_ptr<CarConfig> turboCar(bool fitted, bool bov = true) {
   c->turbo = turbo(); c->turbo.fitted = fitted; c->turbo.blowOffValve = bov;
   return c;
 }
-struct Run { std::vector<float> L; std::vector<EngineState> st; };
+struct Run { std::vector<float> L, ear; std::vector<EngineState> st; };
 static Run synthRun(std::shared_ptr<CarConfig> cfg, int soloLayer, std::vector<std::pair<float, float>> phases) {
   Synth s(FS);
   s.requestConfig(cfg); s.pollConfig();
@@ -128,7 +128,8 @@ static Run synthRun(std::shared_ptr<CarConfig> cfg, int soloLayer, std::vector<s
     s.setControls(c);
     for (int i = 0; i < int(secs * FS); i += 256) {
       s.process(l.data(), rr.data(), 256);
-      for (int k = 0; k < 256; ++k) r.L.push_back(0.5f * (l[k] + rr[k]));  // both channels: sources pan
+      for (int k = 0; k < 256; ++k) r.L.push_back(0.5f * (l[k] + rr[k]));  // both channels: sources lie to one side
+      r.ear.insert(r.ear.end(), l.begin(), l.end());
       Meters m; if (s.readMeters(m)) r.st.push_back(m.state);
     }
   }
@@ -150,7 +151,8 @@ TEST_CASE("whine_at_blade_pass") {
   const float fb = 6.f * trpm / 60.f;  // main blades
   REQUIRE(fb > 500.f); REQUIRE(fb < 20000.f);
   // last 0.5 s: energy within ±3% of the blade-pass line against the band around it
-  std::vector<float> x(r.L.end() - 24000, r.L.end());
+  // (one ear: the sound reaches the other later, and adding the two cancels some frequencies)
+  std::vector<float> x(r.ear.end() - 24000, r.ear.end());
   size_t n = 32768;
   std::vector<float> re(n, 0.f), im(n, 0.f);
   for (size_t i = 0; i < x.size(); ++i) re[i] = x[i] * (0.5f - 0.5f * std::cos(2 * float(M_PI) * i / (x.size() - 1)));

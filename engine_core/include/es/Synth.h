@@ -39,7 +39,7 @@ class Synth {
   void setMasterGain(float g) { masterGain_.store(g); }
   void process(float* L, float* R, int n);               // RT thread
   bool readMeters(Meters& m) { return meters_.read(m); }
-  static int layerCount() { return 7; }  // combustion, block, intake, turbo, tyres, motor, wind
+  static int layerCount() { return 8; }  // combustion, block, intake, turbo, tyres, motor, wind, rolling
   static const char* layerName(int i);
   bool ready() const { return current_ != nullptr || incoming_.load() != nullptr; }
 

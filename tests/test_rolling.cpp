@@ -1,0 +1,88 @@
+#include <doctest/doctest.h>
+#include "TestConfigs.h"
+#include "es/Listener.h"
+#include "es/Fft.h"
+#include "es/layers/Rolling.h"
+#include <cmath>
+#include <vector>
+
+using namespace es;
+
+namespace {
+constexpr float FS = 48000.f;
+
+// the four wheels' sounds added in power: energy at 1 m per octave, dB re 20 uPa
+std::vector<double> octaves(float kmh, int surface = 0, float load = 3500.f) {
+  Rolling ly(FS);
+  EngineState s;
+  for (TyreContact& t : s.tyres) { t.rollSpeed = kmh / 3.6f; t.load = load; t.surface = surface; }
+  Network* net = nullptr;
+  std::vector<double> e(Rolling::kBands, 0.0);
+  const size_t n = 1 << 17;
+  std::vector<float> re[4];
+  for (int i = 0; i < 24000; ++i) ly.pre(s, *net);
+  for (size_t i = 0; i < n; ++i) {
+    ly.pre(s, *net);
+    for (int w = 0; w < 4; ++w) re[w].push_back(ly.pointOut(w));
+  }
+  for (auto& x : re) {
+    std::vector<float> im(n, 0.f);
+    fft(x.data(), im.data(), n);
+    for (size_t k = 1; k < n / 2; ++k) {
+      const double f = double(k) * FS / double(n);
+      const int b = int(std::floor(std::log2(f / 62.5) + 0.5));
+      if (b >= 0 && b < Rolling::kBands) e[size_t(b)] += 2.0 * (double(x[k]) * x[k] + double(im[k]) * im[k]) / double(n) / double(n);
+    }
+  }
+  for (double& v : e) v = 10 * std::log10(v / 4e-10 + 1e-12);
+  return e;
+}
+}  // namespace
+
+// The octave bands of Directive 2021/1226's table F-1, as they come out
+TEST_CASE("rolling_noise_has_the_eu_methods_spectrum") {
+  for (float kmh : {50.f, 130.f}) {
+    const auto e = octaves(kmh);
+    double got = 0, want = 0;
+    const double aw[8] = {-26.2, -16.1, -8.6, -3.2, 0, 1.2, 1.0, -1.1};
+    for (int b = 0; b < Rolling::kBands; ++b) {
+      const double p = Rolling::powerDb(b, kmh / 3.6f) - 8.0;
+      CAPTURE(kmh); CAPTURE(b);
+      CHECK(std::fabs(e[size_t(b)] - p) < 2.5);
+      got += std::pow(10, (e[size_t(b)] + aw[b]) / 10); want += std::pow(10, (p + aw[b]) / 10);
+    }
+    MESSAGE(kmh << " km/h: " << 10 * std::log10(got) - 17.5 << " dB(A) at 7.5 m (table " << 10 * std::log10(want) - 17.5 << ")");
+    CHECK(std::fabs(10 * std::log10(got / want)) < 1.0);
+  }
+}
+
+TEST_CASE("rolling_noise_needs_tarmac_under_a_turning_wheel") {
+  for (double v : octaves(100.f, 2)) CHECK(v < 0.0);         // grass: the tyres layer's
+  for (double v : octaves(100.f, 0, 0.f)) CHECK(v < 0.0);    // in the air
+  for (double v : octaves(0.f)) CHECK(v < 0.0);              // parked
+}
+
+// Owner, 2026-12-21: the cabin's sound is almost hard panned to one side. (The intake was in the left ear alone.)
+TEST_CASE("both_ears_hear_every_source") {
+  auto net = Network::build(test::i4(), test::exhaustI4(), FS, 2);
+  auto ears = [&](RadiatorTap tap, float hz) {
+    Listener li(*net, FS, {tap});
+    li.setPosition(ListenerPos::EngineBay);
+    std::vector<float> src(size_t(li.sourceCount()), 0.f);
+    double a = 0, b = 0;
+    for (int i = 0; i < 24000; ++i) {
+      src.back() = std::sin(2 * float(M_PI) * hz * float(i) / FS);
+      float l, r;
+      li.process(src.data(), l, r);
+      if (i >= 4800) { a += double(l) * l; b += double(r) * r; }
+    }
+    return 10 * std::log10(a / b);
+  };
+  const RadiatorTap left{1.5f, 1.f, 0.9f}, ahead{2.5f, 0.f, 0.9f}, intake{0.9f, 0.45f, 0.6f, true};
+  MESSAGE("a source hard left: " << ears(left, 100) << " dB between the ears at 100 Hz, " << ears(left, 5000) << " at 5 kHz; the intake " << ears(intake, 200) << " at 200 Hz");
+  CHECK(std::fabs(ears(left, 100)) < 1.0);   // lows go round the head
+  CHECK(ears(left, 5000) > 8.0);             // highs do not
+  CHECK(ears(left, 5000) < 25.0);
+  CHECK(std::fabs(ears(ahead, 5000)) < 0.1);
+  CHECK(std::fabs(ears(intake, 200)) < 1.0);
+}

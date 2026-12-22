@@ -3,6 +3,8 @@
 
 namespace es {
 
+namespace { constexpr float kHead = 0.0875f; }  // a head's radius, m
+
 Listener::Listener(const Network& net, float fs, const std::vector<RadiatorTap>& extra) : fs_(fs) {
   for (int i = 0; i < net.radiatorCount(); ++i) taps_.push_back(net.tap(i));
   for (auto& t : extra) taps_.push_back(t);
@@ -30,15 +32,25 @@ void Listener::layout() {
   if (pos_ == ListenerPos::ExteriorRear) { lx = -5.f; ly = 0.f; lz = 1.2f; }
   else { lx = 1.5f; ly = 0.f; lz = 0.9f; }
   paths_.clear();
+  const float k = std::tan(343.f / kHead / fs_);  // the head's corner, 2c/a rad/s
+  headA1_ = (k - 1.f) / (k + 1.f);
   for (auto& t : taps_) {
     const float dx = t.x - lx, dy = t.y - ly, dz = t.z - lz;
     const float r = std::max(0.3f, std::sqrt(dx * dx + dy * dy + dz * dz));
-    const float pan = std::max(-1.f, std::min(1.f, dy / r * 2.f));  // +1 = left
-    const float th = (pan + 1.f) * 0.25f * float(M_PI);
-    Path path{std::min(int(r / 343.f * fs_), int(mask_)), std::sin(th) / r, std::cos(th) / r};
+    Path path;
+    path.g = std::sqrt(0.5f) / r;  // (a source ahead: half its power to each ear)
+    for (int e = 0; e < 2; ++e) {
+      // the angle between the source and the ear's own axis (left, then right)
+      const float th = std::acos(std::max(-1.f, std::min(1.f, (e == 0 ? dy : -dy) / r)));
+      const float round = th < 0.5f * float(M_PI) ? -std::cos(th) : th - 0.5f * float(M_PI);
+      path.ear[e].delay = std::max(0, std::min(int((r + kHead * round) / 343.f * fs_), int(mask_)));
+      // highs times alpha, 2 at the near ear to 0.1 at 150 degrees; lows times 1
+      const float alpha = 1.05f + 0.95f * std::cos(th * 1.2f);
+      path.ear[e].b0 = (k + alpha) / (k + 1.f);
+      path.ear[e].b1 = (k - alpha) / (k + 1.f);
+    }
     if (t.enclosed && pos_ != ListenerPos::EngineBay) {
-      const float g = std::pow(10.f, -10.f / 20.f);
-      path.gL *= g; path.gR *= g;
+      path.g *= std::pow(10.f, -10.f / 20.f);
       path.lpA = std::exp(-2.f * float(M_PI) * 1200.f / fs_);
     }
     paths_.push_back(path);
@@ -46,14 +58,21 @@ void Listener::layout() {
 }
 
 void Listener::process(const float* src, float& L, float& R) {
-  L = R = 0.f;
+  float out[2] = {0.f, 0.f};
   for (size_t i = 0; i < paths_.size(); ++i) {
     lines_[i][w_] = src[i];
-    float v = lines_[i][(w_ - paths_[i].delay) & mask_];
-    if (paths_[i].lpA > 0.f) { auto& p = paths_[i]; p.lp = (1.f - p.lpA) * v + p.lpA * p.lp; v = p.lp; }
-    L += v * paths_[i].gL;
-    R += v * paths_[i].gR;
+    Path& p = paths_[i];
+    for (int e = 0; e < 2; ++e) {
+      Ear& ear = p.ear[e];
+      float v = p.g * lines_[i][(w_ - unsigned(ear.delay)) & mask_];
+      if (p.lpA > 0.f) { p.lp[e] = (1.f - p.lpA) * v + p.lpA * p.lp[e]; v = p.lp[e]; }
+      ear.y = ear.b0 * v + ear.b1 * ear.x - headA1_ * ear.y;
+      ear.x = v;
+      out[e] += ear.y;
+    }
   }
+  L = out[0];
+  R = out[1];
   w_ = (w_ + 1) & mask_;
   L = highpass(0, L);
   R = highpass(1, R);

@@ -6,8 +6,11 @@ namespace es {
 
 enum class ListenerPos { ExteriorRear, EngineBay };
 
-// Mixes sources to stereo at a listener position: gain 1/r, delay r/c (whole
-// samples), constant-power pan from the lateral offset. An enclosed source
+// Mixes sources to stereo at a listener position facing forward: gain 1/r, delay
+// r/c (whole samples), then a head between the two ears. Each ear hears a source
+// sooner or later by its path round the head (Woodworth), and its highs lifted or
+// shadowed (Brown & Duda 1998's one-pole-one-zero sphere); lows reach both alike.
+// (An amplitude pan put the intake in one ear alone.) An enclosed source
 // (engine bay) heard from outside loses 10 dB to the bonnet and undertray and
 // is low-passed at 1.2 kHz by the body's shadow; with the bonnet up (EngineBay)
 // it is heard directly. Sources are the
@@ -21,7 +24,9 @@ class Listener {
   void process(const float* src, float& L, float& R);
 
  private:
-  struct Path { int delay; float gL, gR, lpA = 0.f, lp = 0.f; };  // lpA > 0: body shadow low-pass
+  struct Ear { int delay = 0; float b0 = 1, b1 = 0, x = 0, y = 0; };
+  struct Path { float g = 0; Ear ear[2]; float lpA = 0.f, lp[2] = {}; };  // lpA > 0: body shadow low-pass
+  float headA1_ = 0;
   void layout();
   std::vector<RadiatorTap> taps_;
   std::vector<Path> paths_;

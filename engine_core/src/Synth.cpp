@@ -4,6 +4,7 @@
 #include "es/layers/Intake.h"
 #include "es/layers/Turbo.h"
 #include "es/layers/Motor.h"
+#include "es/layers/Rolling.h"
 #include "es/layers/Tyres.h"
 #include "es/layers/Wind.h"
 #include <algorithm>
@@ -51,6 +52,7 @@ const char* Synth::layerName(int i) {
     case 4: return "tyres";
     case 5: return "motor";
     case 6: return "wind";
+    case 7: return "rolling";
     default: return "?";
   }
 }
@@ -97,6 +99,7 @@ void Synth::pollConfig() {
   inst->layers.push_back(std::make_unique<Tyres>(fs_));  // 4: point sources; silent without an outside physics
   inst->layers.push_back(std::make_unique<Motor>(cfg->engine, fs_));  // 5: silent without a motor
   inst->layers.push_back(std::make_unique<Wind>(fs_));  // 6: silent without an outside physics
+  inst->layers.push_back(std::make_unique<Rolling>(fs_));  // 7: likewise
   inst->firstLayer = cfg->engine.motor.fitted ? 4 : 0;  // (an electric car has no engine to run)
   std::vector<RadiatorTap> points;
   for (auto& ly : inst->layers)
