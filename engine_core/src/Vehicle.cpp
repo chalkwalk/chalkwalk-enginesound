@@ -82,6 +82,7 @@ const EngineState& Vehicle::step() {
     s_.gear = std::min<int>(std::max(ctl_.gear, 0), (int)car_.gearRatios.size());
     s_.speedMs = ctl_.externalSpeedMs;
     for (int i = 0; i < 4; ++i) s_.tyres[i] = ctl_.tyres[i];
+    for (int i = 0; i < 2; ++i) { s_.motorOn[i] = ctl_.motorOn[i]; s_.motorTurns[i] = ctl_.motorTurns[i]; }
     s_.airSpeedMs = ctl_.airSpeedMs;
     s_.dragArea = ctl_.dragArea;
     s_.inputShaftOmega = s_.omega;

@@ -34,6 +34,7 @@ class Motor : public Layer {
     double inter = 0;               // turns of the intermediate shaft
     float pwmHz = 0, torqueShare = 0;
     float torque = 0;               // smoothed share of the peak, signed
+    float turns = 1, on = 1;        // smoothed: joined to its wheels, its inverter switching
     float emA[kEm] = {}, pwmA[kPwm] = {}, gearA[kGear] = {};
     Mode modes[kModes];
   };

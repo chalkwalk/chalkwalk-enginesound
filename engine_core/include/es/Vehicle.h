@@ -35,6 +35,8 @@ struct Controls {
   float externalRpm = 0, externalSpeedMs = 0;
   float externalTorqueNm = 0;    // an electric car's motors, driving or regenerating (both together)
   bool externalRunning = true;  // false: the outside engine has stopped (no firing; the crank only turned)
+  // an electric car's front and rear motors: whether each drives, and whether its wheels still turn it
+  bool motorOn[2] = {true, true}, motorTurns[2] = {true, true};
   TyreContact tyres[4];  // FL, FR, RL, RR (external mode only)
   float airSpeedMs = 0, dragArea = 0;  // the air past the car, and its CdA in m² (external mode only)
 };
@@ -58,6 +60,7 @@ struct EngineState {
   TurboState turbo;
   // tyres, from an outside physics (zero without one)
   TyreContact tyres[4];
+  bool motorOn[2] = {true, true}, motorTurns[2] = {true, true};
   float airSpeedMs = 0, dragArea = 0;  // likewise
 };
 

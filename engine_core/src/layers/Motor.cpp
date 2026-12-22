@@ -49,7 +49,7 @@ void Motor::amplitudes(Unit& u, float f) {
   const float M = std::clamp(f / base + 0.06f * load, 0.f, 1.f);
   const float fe = f * float(m_.polePairs);
   const float first = j2(1.5708f * M), second = j1(3.1416f * M);
-  const float on = u.torque != 0.f || f > 0.5f ? 0.35f + 0.65f * load : 0.f;  // (the inverter idles at rest)
+  const float on = u.torque != 0.f || f > 0.5f ? u.on * (0.35f + 0.65f * load) : 0.f;  // (the inverter idles at rest)
   const float hz[kPwm] = {u.pwmHz - 3.f * fe, u.pwmHz + 3.f * fe, 2.f * u.pwmHz, 2.f * u.pwmHz - 2.f * fe, 2.f * u.pwmHz + 2.f * fe};
   const float rel[kPwm] = {first, first, second, 0.5f * second, 0.5f * second};
   for (int k = 0; k < kPwm; ++k) u.pwmA[k] = hz[k] > 200.f ? 0.045f * size * on * rel[k] * fadeHigh(hz[k]) : 0.f;
@@ -68,14 +68,19 @@ void Motor::pre(const EngineState& s, Network&) {
   float axle[2] = {0, 0};
   for (int i = 0; i < 4; ++i) axle[i / 2] += 0.5f * s.tyres[i].rollSpeed * (1.f + std::clamp(s.tyres[i].slipRatio, -1.f, 3.f));
   const float mean = m_.frontShare * axle[0] + (1.f - m_.frontShare) * axle[1];
-  const float want = s.torqueNm / std::max(m_.peakTorque, 1.f);
+  // (the torque there is, over the motors that make it)
+  const float working = (s.motorOn[0] ? m_.frontShare : 0.f) + (s.motorOn[1] ? 1.f - m_.frontShare : 0.f);
+  const float want = working > 0.f ? s.torqueNm / (std::max(m_.peakTorque, 1.f) * working) : 0.f;
   const bool update = (count_++ & 31) == 0;
   for (int i = 0; i < 2; ++i) {
     Unit& u = u_[i];
     if (u.torqueShare <= 0.f) continue;
     const float ratio = mean > 1.f ? std::clamp(axle[i] / mean, 0.f, 3.f) : 1.f;
-    const float f = std::fabs(s.omega) / float(kTau) * ratio;
-    u.torque += (std::clamp(want, -1.f, 1.f) - u.torque) * k_;
+    // (a motor cut from its wheels runs down in about a second: a prior)
+    u.turns += ((s.motorTurns[i] ? 1.f : 0.f) - u.turns) / (0.4f * fs_);
+    u.on += ((s.motorOn[i] ? 1.f : 0.f) - u.on) * k_;
+    const float f = std::fabs(s.omega) / float(kTau) * ratio * u.turns;
+    u.torque += ((s.motorOn[i] ? std::clamp(want, -1.f, 1.f) : 0.f) - u.torque) * k_;
     if (update) amplitudes(u, f);
     u.shaft += double(f) / fs_;
     if (u.shaft >= 1.0) u.shaft -= 1.0;
