@@ -71,7 +71,7 @@ std::string serializeConfig(const CarConfig& c) {
         {"blowOffValve", c.turbo.blowOffValve}}}};
   if (e.motor.fitted) {
     const auto& m = e.motor;
-    j["engine"]["motor"] = {{"peakTorque", m.peakTorque}, {"peakPowerW", m.peakPowerW}, {"liftRegenNm", m.liftRegenNm},
+    j["engine"]["motor"] = {{"peakTorque", m.peakTorque}, {"peakPowerW", m.peakPowerW}, {"fadeRpm", m.fadeRpm}, {"fadePower", m.fadePower}, {"liftRegenNm", m.liftRegenNm},
                             {"frontShare", m.frontShare}, {"polePairs", m.polePairs}, {"slots", m.slots},
                             {"teeth", {m.z1, m.z2, m.z3, m.z4}}, {"pwmFrontHz", m.pwmFrontHz}, {"pwmRearHz", m.pwmRearHz},
                             {"source", m.source}};
@@ -93,6 +93,7 @@ std::optional<CarConfig> parseConfig(std::string_view text, std::string* err) {
       auto& m = c.engine.motor;
       m.fitted = true;
       m.peakTorque = jm.value("peakTorque", m.peakTorque); m.peakPowerW = jm.value("peakPowerW", m.peakPowerW);
+      m.fadeRpm = jm.value("fadeRpm", m.fadeRpm); m.fadePower = jm.value("fadePower", m.fadePower);
       m.liftRegenNm = jm.value("liftRegenNm", m.liftRegenNm); m.frontShare = jm.value("frontShare", m.frontShare);
       m.polePairs = jm.value("polePairs", m.polePairs); m.slots = jm.value("slots", m.slots);
       const auto z = jm.value("teeth", std::vector<int>{m.z1, m.z2, m.z3, m.z4});
@@ -100,7 +101,7 @@ std::optional<CarConfig> parseConfig(std::string_view text, std::string* err) {
       m.z1 = z[0]; m.z2 = z[1]; m.z3 = z[2]; m.z4 = z[3];
       m.pwmFrontHz = jm.value("pwmFrontHz", m.pwmFrontHz); m.pwmRearHz = jm.value("pwmRearHz", m.pwmRearHz);
       m.source = jm.value("source", std::string());
-      if (m.peakTorque <= 0.f || m.peakPowerW <= 0.f || m.frontShare < 0.f || m.frontShare > 1.f || m.polePairs < 1 ||
+      if (m.peakTorque <= 0.f || m.peakPowerW <= 0.f || m.fadeRpm < 0.f || m.fadePower < 0.f || m.frontShare < 0.f || m.frontShare > 1.f || m.polePairs < 1 ||
           *std::min_element(z.begin(), z.end()) < 8 || m.pwmFrontHz < 2000.f || m.pwmRearHz < 2000.f)
         return fail("engine.motor: values out of range");
       // the cylinder fields stand empty: one that never runs

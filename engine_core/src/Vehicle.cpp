@@ -64,7 +64,7 @@ const EngineState& Vehicle::step() {
     }
     s_.throttle = ctl_.forcedLoad;
     if (e_.motor.fitted)
-      s_.torqueNm = ctl_.forcedLoad * std::min(e_.motor.peakTorque, e_.motor.peakPowerW / std::max(s_.omega, 1.f));
+      s_.torqueNm = ctl_.forcedLoad * std::min(e_.motor.peakTorque, e_.motor.powerAt(s_.rpm) / std::max(s_.omega, 1.f));
     else s_.torqueNm = ((s_.fuelCut || s_.sparkCut) ? 0.f : wotBmep(rpm) * clampf((s_.load - 0.18f) / 0.82f, 0.f, 2.f)) * torqueScale;
     stepTurbo();
   } else if (ctl_.external) {

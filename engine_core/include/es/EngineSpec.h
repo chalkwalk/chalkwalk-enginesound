@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -40,6 +41,10 @@ float filmTau(const FuelSpec&);
 struct MotorSpec {
   bool fitted = false;
   float peakTorque = 700.f, peakPowerW = 400e3f;
+  // past this speed the windings' voltage, no longer the battery, sets the limit, and power falls as
+  // (fadeRpm / rpm)^fadePower; 0: never
+  float fadeRpm = 0.f, fadePower = 1.f;
+  float powerAt(float rpm) const { return fadeRpm > 0.f && rpm > fadeRpm ? peakPowerW * std::pow(fadeRpm / rpm, fadePower) : peakPowerW; }
   float liftRegenNm = 90.f;       // braking torque with the pedal released
   float frontShare = 0.4f;
   int polePairs = 4, slots = 48;
