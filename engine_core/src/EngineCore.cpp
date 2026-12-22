@@ -26,6 +26,7 @@ FuelDecision fuelDecision(const FuelSpec& f, bool overrun, bool limiter, bool ru
 EngineCore::EngineCore(const EngineSpec& e) : e_(e), vd_(displacement(e)) {
   for (float r = 500; r <= e_.redlineRpm; r += 100)
     peakTorque_ = std::max(peakTorque_, wotBmep(r) * vd_ / (4.f * float(M_PI)));
+  if (e_.motor.fitted) peakTorque_ = e_.motor.peakTorque;
   reset();
 }
 
@@ -34,6 +35,7 @@ void EngineCore::reset(float manifoldPa) {
   idleAir_ = idleInt_ = 0;
   limiter_ = false;
   overrun_ = false;
+  motorNm_ = 0.f;
 }
 
 float EngineCore::wotBmep(float rpm) const {
@@ -41,7 +43,31 @@ float EngineCore::wotBmep(float rpm) const {
   return e_.peakBmep * clampf(1.f - 1.2f * (x - e_.peakBmepAt) * (x - e_.peakBmepAt), 0.5f, 1.f);
 }
 
+// A permanent-magnet motor and its inverter: constant torque up to the base speed, constant power
+// above it (field weakening), regeneration with the pedal released, iron and bearing drag.
+EngineCoreOut EngineCore::stepMotor(float dt, float rpm, float pedal, bool running) {
+  const MotorSpec& m = e_.motor;
+  const float w = std::fabs(rpm) * 2.f * float(M_PI) / 60.f, dir = rpm < 0.f ? -1.f : 1.f;
+  const float most = std::min(m.peakTorque, m.peakPowerW * driveLimit_ / std::max(w, 1.f));
+  const float top = clampf((e_.redlineRpm - std::fabs(rpm)) / 200.f, 0.f, 1.f);  // the inverter's speed limit
+  constexpr float kLift = 0.06f;  // pedal travel over which regeneration gives way to drive
+  float want = 0.f;
+  if (running) {
+    if (pedal > kLift) want = most * (pedal - kLift) / (1.f - kLift) * top;
+    // (regeneration fades out over the last ~10 km/h, as cars' does)
+    else want = -dir * m.liftRegenNm * regenLimit_ * (1.f - pedal / kLift) * clampf(std::fabs(rpm) / 900.f - 0.1f, 0.f, 1.f);
+  }
+  motorNm_ += (want - motorNm_) * std::min(dt / 0.02f, 1.f);  // current and pedal filtering: a prior
+  EngineCoreOut o;
+  o.manifoldPa = kAtm;
+  o.load = std::fabs(motorNm_) / m.peakTorque;
+  o.indicatedNm = std::max(motorNm_, 0.f);
+  o.torqueNm = motorNm_ - dir * std::min(w / 5.f, 1.f) * (1.5f + 0.0004f * std::fabs(rpm));
+  return o;
+}
+
 EngineCoreOut EngineCore::step(float dt, float rpm, float pedal, float aheadPa, bool running) {
+  if (e_.motor.fitted) return stepMotor(dt, rpm, pedal, running);
   const float torqueScale = vd_ / (4.f * float(M_PI));  // N·m per Pa of mean pressure
   // Idle controller: PI on bypass air, only while running.
   if (running) {

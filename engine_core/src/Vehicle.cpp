@@ -63,7 +63,9 @@ const EngineState& Vehicle::step() {
       s_.fuelCut = fd.fuelCut; s_.sparkCut = fd.sparkCut; s_.retardDeg = fd.retardDeg;
     }
     s_.throttle = ctl_.forcedLoad;
-    s_.torqueNm = ((s_.fuelCut || s_.sparkCut) ? 0.f : wotBmep(rpm) * clampf((s_.load - 0.18f) / 0.82f, 0.f, 2.f)) * torqueScale;
+    if (e_.motor.fitted)
+      s_.torqueNm = ctl_.forcedLoad * std::min(e_.motor.peakTorque, e_.motor.peakPowerW / std::max(s_.omega, 1.f));
+    else s_.torqueNm = ((s_.fuelCut || s_.sparkCut) ? 0.f : wotBmep(rpm) * clampf((s_.load - 0.18f) / 0.82f, 0.f, 2.f)) * torqueScale;
     stepTurbo();
   } else if (ctl_.external) {
     // Follow the outside driveline: its physics integrates the crank.
@@ -76,6 +78,7 @@ const EngineState& Vehicle::step() {
     const EngineCoreOut o = core_.step(dt, s_.rpm, ctl_.throttle, ahead, ctl_.externalRunning);
     s_.manifoldPa = o.manifoldPa; s_.load = o.load; s_.fuelCut = o.fuelCut; s_.torqueNm = o.torqueNm;
     s_.sparkCut = o.sparkCut; s_.retardDeg = o.retardDeg;
+    if (e_.motor.fitted) s_.torqueNm = ctl_.externalTorqueNm;
     s_.gear = std::min<int>(std::max(ctl_.gear, 0), (int)car_.gearRatios.size());
     s_.speedMs = ctl_.externalSpeedMs;
     for (int i = 0; i < 4; ++i) s_.tyres[i] = ctl_.tyres[i];
@@ -150,7 +153,8 @@ const EngineState& Vehicle::step() {
     s_.rpm = s_.omega * kRadToRpm;
 
     // Stall and catch.
-    if (s_.running && s_.rpm < kStallRpm && !ctl_.starter) {
+    if (e_.motor.fitted) s_.running = true;  // (nothing to stall)
+    else if (s_.running && s_.rpm < kStallRpm && !ctl_.starter) {
       s_.running = false;
     }
     if (!s_.running && s_.rpm >= kCatchRpm && ctl_.starter) s_.running = true;

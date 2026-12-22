@@ -1,0 +1,30 @@
+{
+  "name": "Electric, two motors, all-wheel drive",
+  "engine": {
+    "redlineRpm": 21000,
+    "idleRpm": 0,
+    "inertia": 0.06,
+    "motor": {
+      "peakTorque": 770,
+      "peakPowerW": 478000,
+      "liftRegenNm": 110,
+      "frontShare": 0.4,
+      "polePairs": 4,
+      "slots": 48,
+      "teeth": [23, 71, 22, 77],
+      "pwmFrontHz": 8000,
+      "pwmRearHz": 10000,
+      "source": "A current performance EV's published 478 kW, 770 N·m, 21,000 rpm and 257 km/h (which sets the 10.8:1 reduction on 0.35 m tyres). 8 poles and 48 slots: the usual traction motor in the noise literature. Tooth counts, switching frequencies and rotor inertia are priors"
+    }
+  },
+  "car": {
+    "gearRatios": [3.5],
+    "finalDrive": 3.08696,
+    "wheelRadius": 0.35,
+    "mass": 2200,
+    "cdA": 0.62,
+    "rollCoeff": 0.011,
+    "brakeTorqueMax": 9000
+  },
+  "turbo": { "fitted": false }
+}

@@ -33,9 +33,13 @@ class EngineCore {
   // the volume between the throttle and the intake valves (the plenum): with the
   // engine's flow it sets how fast the manifold fills and empties
   void setManifoldVolume(float m3) { manifoldVolume_ = m3 > 0.f ? m3 : manifoldVolume_; }
+  // a motor's limits this moment (its battery's), as shares of full drive and of lift-off regeneration
+  void setMotorLimits(float drive, float regen) { driveLimit_ = drive; regenLimit_ = regen; }
   float idleAir() const { return idleAir_; }
 
  private:
+  EngineCoreOut stepMotor(float dt, float rpm, float pedal, bool running);
+  float driveLimit_ = 1.f, regenLimit_ = 1.f, motorNm_ = 0.f;
   EngineSpec e_;
   float vd_, peakTorque_ = 0;
   float manifoldPa_, idleAir_ = 0, idleInt_ = 0;

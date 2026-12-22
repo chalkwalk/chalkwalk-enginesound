@@ -34,6 +34,21 @@ struct FuelSpec {
 float filmFraction(const FuelSpec&);
 float filmTau(const FuelSpec&);
 
+// An electric drivetrain in the engine's place: two motors (front and rear), each through its own
+// two-stage single-speed reduction, geared alike. Torque and power are for both together, at the
+// motors' shafts. redlineRpm is their top speed; the cylinder fields are not used.
+struct MotorSpec {
+  bool fitted = false;
+  float peakTorque = 700.f, peakPowerW = 400e3f;
+  float liftRegenNm = 90.f;       // braking torque with the pedal released
+  float frontShare = 0.4f;
+  int polePairs = 4, slots = 48;
+  int z1 = 23, z2 = 71, z3 = 22, z4 = 77;  // teeth: motor pinion, its wheel, second pinion, final wheel
+  float pwmFrontHz = 8000.f, pwmRearHz = 10000.f;
+  std::string source;
+  float reduction() const { return float(z2) / float(z1) * float(z4) / float(z3); }
+};
+
 struct EngineSpec {
   Layout layout = Layout::Inline;
   int cylinders = 4;
@@ -54,6 +69,7 @@ struct EngineSpec {
   // near its redline peaks later (~0.8)
   float peakBmepAt = 0.6f;
   FuelSpec fuel;
+  MotorSpec motor;
 };
 
 // Angle of each cylinder's bore axis (deg), from layout, bank and bank angle.

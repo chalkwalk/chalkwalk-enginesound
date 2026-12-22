@@ -3,6 +3,7 @@
 #include "es/layers/Combustion.h"
 #include "es/layers/Intake.h"
 #include "es/layers/Turbo.h"
+#include "es/layers/Motor.h"
 #include "es/layers/Tyres.h"
 #include <algorithm>
 #include <chrono>
@@ -18,6 +19,7 @@ struct Synth::Instance {
   std::vector<std::unique_ptr<Layer>> layers;
   std::unique_ptr<Listener> listener;
   std::vector<float> src;  // per listener source, this sample
+  size_t firstLayer = 0;
   int listenerPos = -1;
   float headerK = 500.f, tailK = 350.f;
 };
@@ -46,6 +48,7 @@ const char* Synth::layerName(int i) {
     case 2: return "intake";
     case 3: return "turbo";
     case 4: return "tyres";
+    case 5: return "motor";
     default: return "?";
   }
 }
@@ -90,6 +93,8 @@ void Synth::pollConfig() {
   inst->layers.push_back(std::move(intake));  // 2: own network
   inst->layers.push_back(std::make_unique<Turbo>(cfg->turbo, cfg->intake, fs_, intakePtr));  // 3: feeds 0 and 2
   inst->layers.push_back(std::make_unique<Tyres>(fs_));  // 4: point sources; silent without an outside physics
+  inst->layers.push_back(std::make_unique<Motor>(cfg->engine, fs_));  // 5: silent without a motor
+  inst->firstLayer = cfg->engine.motor.fitted ? 4 : 0;  // (an electric car has no engine to run)
   std::vector<RadiatorTap> points;
   for (auto& ly : inst->layers)
     for (int p = 0; p < ly->pointCount(); ++p) points.push_back(ly->pointTap(p));
@@ -132,20 +137,20 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
   for (int i = 0; i < n; ++i) {
     const EngineState& s = I.vehicle->step();
     const bool timed = (i & 15) == 0;
-    for (size_t k = 0; k < I.layers.size(); ++k) {
+    for (size_t k = I.firstLayer; k < I.layers.size(); ++k) {
       Layer& ly = *I.layers[k];
       auto t0 = timed ? Clock::now() : Clock::time_point{};
       ly.pre(s, *I.net);  // always: other layers may read its state
       if (timed) layerNs[k] += std::chrono::duration<double, std::nano>(Clock::now() - t0).count() * 16;
     }
-    I.vehicle->setCrankTorque(I.comb->crankTorque());
+    if (I.firstLayer == 0) I.vehicle->setCrankTorque(I.comb->crankTorque());
     auto t1 = timed ? Clock::now() : Clock::time_point{};
-    I.net->tick();
+    if (I.firstLayer == 0) I.net->tick();
     if (timed) netNs += std::chrono::duration<double, std::nano>(Clock::now() - t1).count() * 16;
-    for (auto& ly : I.layers) ly->post(s, *I.net);
+    for (size_t k = I.firstLayer; k < I.layers.size(); ++k) I.layers[k]->post(s, *I.net);
     // sources: the exhaust's open ends (combustion's output), then point sources
     // network sources are already scaled by their layers' gates
-    const float gNet = outGain[0] > 0.f ? 1.f : 0.f;
+    const float gNet = outGain[0] > 0.f && I.firstLayer == 0 ? 1.f : 0.f;
     int si = 0;
     for (int k = 0; k < I.net->radiatorCount(); ++k) I.src[si++] = gNet * I.net->radiated(k);
     for (size_t k = 0; k < I.layers.size(); ++k) {

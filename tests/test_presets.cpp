@@ -20,7 +20,7 @@ static std::string slurp(const fs::path& p) { std::ifstream f(p); std::stringstr
 
 TEST_CASE("round_trip") {
   auto files = presetFiles();
-  CHECK(files.size() == 11);
+  CHECK(files.size() == 12);
   for (auto& p : files) {
     CAPTURE(p.string());
     std::string err;

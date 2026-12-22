@@ -1,5 +1,6 @@
 #include "es/PresetIO.h"
 #include <nlohmann/json.hpp>
+#include <algorithm>
 
 namespace es {
 using json = nlohmann::json;
@@ -68,6 +69,13 @@ std::string serializeConfig(const CarConfig& c) {
         {"turbineAR", c.turbo.turbineAR}, {"mainBlades", c.turbo.mainBlades},
         {"splitterBlades", c.turbo.splitterBlades}, {"wastegateBoostPa", c.turbo.wastegateBoostPa},
         {"blowOffValve", c.turbo.blowOffValve}}}};
+  if (e.motor.fitted) {
+    const auto& m = e.motor;
+    j["engine"]["motor"] = {{"peakTorque", m.peakTorque}, {"peakPowerW", m.peakPowerW}, {"liftRegenNm", m.liftRegenNm},
+                            {"frontShare", m.frontShare}, {"polePairs", m.polePairs}, {"slots", m.slots},
+                            {"teeth", {m.z1, m.z2, m.z3, m.z4}}, {"pwmFrontHz", m.pwmFrontHz}, {"pwmRearHz", m.pwmRearHz},
+                            {"source", m.source}};
+  }
   return j.dump(2);
 }
 
@@ -79,7 +87,25 @@ std::optional<CarConfig> parseConfig(std::string_view text, std::string* err) {
     CarConfig c;
     c.name = j.value("name", std::string("unnamed"));
     if (!j.contains("engine")) return fail("missing \"engine\"");
-    const json& je = j["engine"];
+    json je = j["engine"];
+    if (je.contains("motor")) {
+      const json& jm = je["motor"];
+      auto& m = c.engine.motor;
+      m.fitted = true;
+      m.peakTorque = jm.value("peakTorque", m.peakTorque); m.peakPowerW = jm.value("peakPowerW", m.peakPowerW);
+      m.liftRegenNm = jm.value("liftRegenNm", m.liftRegenNm); m.frontShare = jm.value("frontShare", m.frontShare);
+      m.polePairs = jm.value("polePairs", m.polePairs); m.slots = jm.value("slots", m.slots);
+      const auto z = jm.value("teeth", std::vector<int>{m.z1, m.z2, m.z3, m.z4});
+      if (z.size() != 4) return fail("engine.motor: teeth needs four counts");
+      m.z1 = z[0]; m.z2 = z[1]; m.z3 = z[2]; m.z4 = z[3];
+      m.pwmFrontHz = jm.value("pwmFrontHz", m.pwmFrontHz); m.pwmRearHz = jm.value("pwmRearHz", m.pwmRearHz);
+      m.source = jm.value("source", std::string());
+      if (m.peakTorque <= 0.f || m.peakPowerW <= 0.f || m.frontShare < 0.f || m.frontShare > 1.f || m.polePairs < 1 ||
+          *std::min_element(z.begin(), z.end()) < 8 || m.pwmFrontHz < 2000.f || m.pwmRearHz < 2000.f)
+        return fail("engine.motor: values out of range");
+      // the cylinder fields stand empty: one that never runs
+      if (!je.contains("cylinders")) { je["cylinders"] = 1; je["crankPinDeg"] = {0.f}; je["firingOrder"] = {1}; je["layout"] = "single"; }
+    }
     for (const char* k : {"cylinders", "crankPinDeg", "firingOrder"})
       if (!je.contains(k)) return fail(std::string("engine: missing \"") + k + "\"");
     auto& e = c.engine;
@@ -127,7 +153,7 @@ std::optional<CarConfig> parseConfig(std::string_view text, std::string* err) {
     if (firingAngles(e).empty()) return fail("engine: this firing order cannot be realised by the crank geometry");
     if (e.bore <= 0 || e.stroke <= 0 || e.conRod <= 0.5f * e.stroke || e.compressionRatio <= 1.5f)
       return fail("engine: bore, stroke, rod and compression ratio must be physical");
-    if (e.redlineRpm <= e.idleRpm || e.idleRpm < 200) return fail("engine: idle and redline out of range");
+    if (e.redlineRpm <= e.idleRpm || (e.idleRpm < 200 && !e.motor.fitted)) return fail("engine: idle and redline out of range");
 
     auto& x = c.exhaust;
     const json jx = j.value("exhaust", json::object());
