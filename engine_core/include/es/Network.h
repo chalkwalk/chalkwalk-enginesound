@@ -4,6 +4,7 @@
 #include "es/IntakeSpec.h"
 #include "es/wg/Junction.h"
 #include "es/wg/Pipe.h"
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -19,6 +20,8 @@ struct NetworkOptions {
   bool junctionLoss = true;  // flow-separation loss at area changes and the tailpipe exit
   bool absorption = true;    // cat monolith and muffler packing
   bool bypass = true;        // high frequencies beam through wide chambers
+  bool steepening = false;   // strong waves steepen in the pipes (DESIGN §5.6: why it is off)
+  bool friction = true;      // turbulent friction at the pipe walls
   bool turbine = false;      // exhaust: a turbine (control resistance) after each collector
 };
 
@@ -40,6 +43,10 @@ class Network {
   // Extra series resistance on the control ports (throttle plate, turbine), acoustic ohms.
   void setControlResistance(float R) { ctlR_ = R; }
   void setValve(int cyl, float Yv, float Pcyl) { valves_[cyl].Yv = Yv; valves_[cyl].P = Pcyl; }
+  // The engine's mean exhaust flow (kg/s, all outlets together) and the level of the jet
+  // noise it makes at the tailpipes (DESIGN §6.1.2)
+  void setMeanFlow(float kgS, float gain) { meanKgS_ = kgS; jetGain_ = gain; }
+  float jetSpeed(int i) const { return jets_[i].u; }  // smoothed outflow speed, m/s
   // Extra volume velocity into the pipe at a valve, in parallel with the source.
   void setValveFlow(int cyl, float U) { valves_[cyl].Uext = U; }
   void inject(InjectPoint p, float U) { injectU_[int(p)] = U; }
@@ -55,6 +62,7 @@ class Network {
   float radiated(int i) const { return radOut_[i]; }
   RadiatorTap tap(int i) const { return taps_[i]; }
   void setGasTemperature(float headerK, float tailK, bool immediate = false);
+  float headerK() const { return headerK_; }  // the gas temperature at the headers
   double energy() const;
   int oversample() const { return os_; }
   int pipeCount() const { return int(pipes_.size()); }
@@ -101,10 +109,15 @@ class Network {
   std::vector<float> radOut_;
   std::vector<RadiatorTap> taps_;
   float injectU_[int(InjectPoint::Count)] = {};
-  float tailK_ = 400.f;
+  float headerK_ = 800.f, tailK_ = 400.f;
   float uAlpha_ = 0.f;  // smoothing of |u| for junction losses
   float ctlR_ = 0.f;
   std::vector<float> openUEff_;
+  struct Jet { float u = 0, hp = 0, hx = 0, lp = 0, a = 0, g = 0; };
+  std::vector<Jet> jets_;
+  float meanKgS_ = 0.f, jetGain_ = 0.f, jetAlpha_ = 0.f;
+  uint32_t jetRng_ = 1, jetCount_ = 0;
+  void jetNoise();
   NetworkOptions opt_;
 
   friend struct NetworkBuilder;

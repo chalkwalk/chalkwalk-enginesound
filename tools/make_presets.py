@@ -23,11 +23,11 @@ def ex(headers, collector="all_into_one", crossover="none", outlets=1, muffler="
             "outlets": outlets, "tailpipe": tail}
 
 def eng(layout, pins, order, bank, bore, stroke, rod, cr, redline, idle, inertia, bank_angle=0,
-        evo=130, evc=370):
+        evo=130, evc=370, ivo=350, ivc=590):
     return {"layout": layout, "cylinders": len(pins), "bankAngleDeg": bank_angle,
             "crankPinDeg": pins, "firingOrder": order, "bank": bank, "bore": bore, "stroke": stroke,
             "conRod": rod, "compressionRatio": cr,
-            "valves": {"evo": evo, "evc": evc, "ivo": 350, "ivc": 590},
+            "valves": {"evo": evo, "evc": evc, "ivo": ivo, "ivc": ivc},
             "redlineRpm": redline, "idleRpm": idle, "inertia": inertia}
 
 def v_pins(n, bank_angle, interval):
@@ -74,7 +74,8 @@ P["v8_crossplane_tube_headers"] = dict(name="V8 cross-plane, equal-length tube h
                tail=pipe(0.6, 0.063), sec=pipe(0.4, 0.063), vol=0.012), car=SPORTS)
 P["v8_flatplane"] = dict(name="V8 flat-plane, dual + X-pipe",
     engine=eng("v", [0, 180, 180, 0, 0, 180, 180, 0], [1, 5, 3, 7, 4, 8, 2, 6], [0] * 4 + [1] * 4,
-               0.094, 0.081, 0.140, 12.0, 9000, 900, 0.2, 90),
+               0.094, 0.081, 0.140, 12.0, 9000, 900, 0.2, 90,
+               evo=123, evc=377, ivo=344, ivc=582),  # F355 figures, second hand (DESIGN §6.1)
     exhaust=ex([pipe(0.45, 0.042)] * 8, "per_bank", "x_pipe", 2, "straight_through", mid=pipe(1.2, 0.06),
                tail=pipe(0.4, 0.06), sec=pipe(0.3, 0.06), resonator=False), car=SPORTS)
 pins, order, bank = v_pins(12, 60, 60)

@@ -36,7 +36,7 @@ class Afterburn {
   // one sample: moves the parcels every kTick samples and sounds the pops
   void step(Network&, float gate);
   // the header wall temperature (K); the wall cools along the system
-  void setWallK(float headerK) { wallK_ = headerK; }
+  void setWallK(float headerK) { wallK_ = headerK; catK_ = 0.f; }
   float wallK() const { return wallK_; }
   float gasK() const { return gasK_; }  // mean exhaust gas temperature leaving the valves
   const AfterburnStats& stats() const { return stats_; }
@@ -89,6 +89,7 @@ class Afterburn {
   float massAcc_ = 0, mdot_ = 0;          // kg emitted since the last tick; mean kg/s
   float heatAcc_ = 0, gasK_ = 600.f;      // mass-weighted exit temperature
   float wallK_ = 600.f, sinceFlow_ = 0;
+  float catK_ = 0.f, catJperK_ = 600.f;  // the catalyst brick (0: starts at the wall's temperature)
   AfterburnStats stats_;
 };
 

@@ -57,6 +57,8 @@ Afterburn::Afterburn(const EngineSpec& e, const ExhaustSpec& x, float fs)
   const float muffA = x.mufflerVolume / std::max(x.mufflerLength, 0.05f);
   dMuff_ = std::sqrt(4.f * muffA / float(M_PI)); aMuff_ = down * muffA;
   dTail_ = x.tailpipe.diameter; aTail_ = tails * area(dTail_);
+  // the brick: coated cordierite, ~0.42 kg/l at ~1000 J/kgK (prior), one per bank
+  catJperK_ = std::max(up * area(dCat_) * x.catBody.length * 420.f * 1000.f, 50.f);
   sHead_ = hl;
   sCat0_ = sHead_ + x.secondary.length;
   sCat1_ = sCat0_ + (cat_ ? x.catBody.length : 0.f);
@@ -186,12 +188,16 @@ void Afterburn::tick(float dt) {
     // a lit catalyst oxidises fuel quietly where there is oxygen for it
     if (cat_ && !p.catDone && p.s >= sCat0_) {
       p.catDone = true;
-      const float lit = 1.f / (1.f + std::exp(-(wallAt(sCat0_) - kCatLightK) / 25.f));
+      if (catK_ <= 0.f) catK_ = wallAt(sCat0_);
+      const float lit = 1.f / (1.f + std::exp(-(catK_ - kCatLightK) / 25.f));
       const float ox = kCatMax * lit * std::min(p.g.fuel, p.g.air / kAfr);
+      // its fine channels bring the gas to the brick's own temperature, and the brick takes the
+      // heat: hundreds of J/K against a fraction of a gram of gas
+      const float m = total(p.g);
+      catK_ += (m * kCp * (p.g.T - catK_) + ox * kLhv) / catJperK_;
+      p.g.T = catK_;
       if (ox > 0.f) {
-        const float m = total(p.g);
         p.g.fuel -= ox; p.g.air -= ox * kAfr; p.g.inert += ox * (1.f + kAfr);
-        p.g.T += ox * kLhv / (m * kCp);
         stats_.catJ += ox * kLhv;
       }
     }

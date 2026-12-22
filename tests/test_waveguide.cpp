@@ -150,3 +150,41 @@ TEST_CASE("passivity_lossy_network_decays") {
   }
   CHECK(finite); CHECK(ok);
 }
+
+// A strong wave in a long closed pipe (DESIGN §5.6)
+TEST_CASE("strong_waves_steepen_and_never_gain_energy") {
+  const float fs = 96000;
+  auto send = [&](float amp, bool finite, double* gain) {
+    Pipe p(3.f, 0.05f, fs, 4096, 0.f);
+    p.setFiniteAmplitude(finite);
+    p.setTemperature(800.f, true);
+    std::vector<float> out;
+    double in = 0, got = 0;
+    for (int n = 0; n < 12000; ++n) {
+      // both signs: a crest and a trough of a 200 Hz tone, ten cycles
+      const float x = n < 4800 ? amp * std::sin(2 * float(M_PI) * 200.f * n / fs) : 0.f;
+      p.inA(x); p.inB(0.f); p.tick();
+      out.push_back(p.outB());
+      in += double(x) * x; got += double(p.outB()) * p.outB();
+    }
+    *gain = got / in;
+    size_t N = 1 << 14; std::vector<float> re(N, 0.f), im(N, 0.f);
+    std::copy(out.begin(), out.end(), re.begin());
+    fft(re.data(), im.data(), N);
+    auto level = [&](float f) { size_t k = size_t(f / fs * N + 0.5f); double e = 0; for (size_t q = k - 6; q <= k + 6; ++q) e += double(re[q]) * re[q] + double(im[q]) * im[q]; return e; };
+    return 10 * std::log10(level(400.f) / level(200.f));
+  };
+  double g0, g1, g2, g3;
+  const double lin = send(20000.f, false, &g0), weak = send(100.f, true, &g1), mid = send(5000.f, true, &g2), strong = send(40000.f, true, &g3);
+  // second harmonic before the shock: B2/B1 = J2(2σ)/(2·J1(σ)) (Fubini), σ = β·ω·p·L/(γ·p0·c), β = (γ+1)/2
+  const double sigma = 1.175 * 2 * M_PI * 200 * 5000 * 3 / (1.35 * 101325 * soundSpeed(800.f));
+  const double fubini = 20 * std::log10(std::cyl_bessel_j(2, 2 * sigma) / 2 / std::cyl_bessel_j(1, sigma));
+  MESSAGE("2nd harmonic re the 1st: linear " << lin << ", 0.1 kPa " << weak << ", 5 kPa " << mid << " (Fubini " << fubini
+          << "), 40 kPa " << strong << " dB; energy out/in " << g1 << " " << g2 << " " << g3);
+  CHECK(weak == doctest::Approx(lin).epsilon(0.01));  // (the floor is the burst's own spectrum)
+  CHECK(mid == doctest::Approx(fubini).epsilon(0.1));
+  CHECK(strong > mid);
+  for (double g : {g1, g2, g3}) CHECK(g < 1.0001);
+  CHECK(g2 > 0.98);  // before the shock nothing is lost
+  CHECK(g3 < 0.9);   // past it, the shock takes its share
+}

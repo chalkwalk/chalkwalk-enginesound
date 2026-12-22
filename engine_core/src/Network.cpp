@@ -236,6 +236,11 @@ std::unique_ptr<Network> Network::build(const EngineSpec& e, const ExhaustSpec& 
     }
   }
   if (collectorNode[0] >= 0) N.nodes_[collectorNode[0]].inject = int(InjectPoint::Collector);
+  for (auto& p : N.pipes_) {
+    p.setFiniteAmplitude(opt.steepening);
+    // smooth to lightly rough steel at Re 1e4-1e5 (Moody): 0.02-0.03
+    p.setFriction(opt.friction ? 0.025f : 0.f);
+  }
   finishLosses(N, opt);
   N.finishBuild();
   N.setGasTemperature(800.f, 400.f, true);
@@ -265,6 +270,8 @@ void Network::finishBuild() {
   uAlpha_ = 1.f - std::exp(-1.f / (0.005f * fsInt_));  // 5 ms smoothing of |u|
   openUEff_.assign(opens_.size(), 0.f);
   radOut_.assign(radiators_.size(), 0.f);
+  jets_.assign(radiators_.size(), {});
+  jetAlpha_ = 1.f - std::exp(-1.f / (0.005f * fs_));
 }
 
 // DESIGN §6.2. Runners (valve at end A) into a plenum; the throttle junction
@@ -323,6 +330,7 @@ std::unique_ptr<Network> Network::buildIntake(const EngineSpec& e, const IntakeS
 }
 
 void Network::setGasTemperature(float headerK, float tailK, bool immediate) {
+  headerK_ = headerK;
   for (size_t i = 0; i < pipes_.size(); ++i)
     pipes_[i].setTemperature(headerK + (tailK - headerK) * pipeFrac_[i], immediate);
   for (auto& o : opens_) o.setSoundSpeed(wg::soundSpeed(tailK));
@@ -407,6 +415,40 @@ void Network::tick() {
   }
   const float inv = 1.f / float(os_);
   for (auto& r : radOut_) r *= inv;
+  if (meanKgS_ > 0.f && jetGain_ > 0.f) jetNoise();
+}
+
+// The turbulent jet leaving each tailpipe (DESIGN §6.1.2): sound power 1e-4·M⁵ of the
+// jet's kinetic power ½ρu³A (the throttle hiss's efficiency), so ∝ u⁸, u the mean flow
+// plus the pulsation at the mouth; a haystack spectrum peaking at a Strouhal number of 0.2.
+void Network::jetNoise() {
+  const float rho = wg::gasDensity(tailK_);
+  float area = 0.f;
+  for (int n : radiators_) area += pipes_[nodes_[n].ports[0].pipe].area();
+  const float mean = meanKgS_ / (rho * area);
+  const bool retune = (jetCount_++ & 15) == 0;
+  for (size_t i = 0; i < jets_.size(); ++i) {
+    Jet& j = jets_[i];
+    const auto& pp = pipes_[nodes_[radiators_[i]].ports[0].pipe];
+    // (no jet noise while the pipe breathes in; no faster than sound)
+    const float u = std::clamp(mean + opens_[nodes_[radiators_[i]].open].mouthFlow() / pp.area(), 0.f, pp.c());
+    j.u += jetAlpha_ * (u - j.u);
+    if (retune) {
+      const float d = 2.f * std::sqrt(pp.area() / float(M_PI));
+      const float fp = std::clamp(0.2f * j.u / d, 20.f, 0.2f * fs_);
+      j.a = std::exp(-2.f * float(M_PI) * fp / fs_);
+      j.g = std::sqrt(0.5f * fs_ / (fp * 0.25f * float(M_PI)));  // unit rms after the filters
+    }
+    jetRng_ = jetRng_ * 1664525u + 1013904223u;
+    const float x = float(int32_t(jetRng_)) * (1.732f / 2147483648.f);
+    j.hp = j.a * (j.hp + x - j.hx);
+    j.hx = x;
+    j.lp += (1.f - j.a) * (j.hp - j.lp);
+    const float M = u / 343.f, M2 = M * M;
+    // W = 1e-4·M⁵·½ρu³A; p at 1 m = sqrt(W·ρ0c0/4π)
+    const float prms = M2 * M2 * std::sqrt(1e-4f * 0.5f * rho * 343.f * 343.f * 343.f * pp.area() * 412.f / (4.f * float(M_PI)));
+    radOut_[i] += jetGain_ * prms * j.g * j.lp;
+  }
 }
 
 double Network::energy() const {

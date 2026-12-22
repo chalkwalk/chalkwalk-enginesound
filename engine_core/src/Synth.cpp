@@ -1,4 +1,5 @@
 #include "es/Synth.h"
+#include "es/ExhaustHeat.h"
 #include "es/layers/Block.h"
 #include "es/layers/Combustion.h"
 #include "es/layers/Intake.h"
@@ -137,8 +138,7 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
   // exhaust gas temperature follows load and rpm with a slow lag (DESIGN §5.3)
   {
     const auto& s = I.vehicle->state();
-    const float rr = s.rpm / std::max(1.f, I.cfg->engine.redlineRpm);
-    const float target = s.running ? 420.f + 520.f * std::min(1.f, s.load) * std::sqrt(std::max(rr, 0.f)) + 80.f * rr : 300.f;
+    const float target = !s.running ? 300.f : s.fuelCut ? kFuelCutExhaustK : exhaustGasK(s.rpm, s.load);
     const float k = float(n) / fs_ / 3.f;
     I.headerK += (target - I.headerK) * std::min(k, 1.f);
     I.tailK = 300.f + 0.45f * (I.headerK - 300.f);

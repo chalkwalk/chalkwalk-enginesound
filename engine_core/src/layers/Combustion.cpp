@@ -11,6 +11,7 @@ constexpr float kAtm = 101325.f, kGamma = 1.3f;
 // so 40.3 degrees at 2000 rpm, growing about as rpm^0.2 (same source). The
 // spark is at MBT: 50% burned 8 degrees after TDC (SAE 2012-01-0902: 7-9).
 constexpr float kBurnRefDeg = 40.3f, kBurnRefRpm = 2000.f, kCa50 = 8.f, kWiebe50 = 0.518f;
+constexpr float kSeatOut = 0.034f;  // see Combustion::lift
 constexpr float kAfr = 14.7f, kChargeK = 330.f, kR = 287.f;
 // Dilution by residual gas (DESIGN §6.1.1). The residual fraction of an ideal
 // throttled cycle, x_r = (1/r)(p_e/p_i)^(1/γ) (Heywood, ICE Fundamentals §5.5);
@@ -35,6 +36,14 @@ constexpr float kExpansionExp = 2.18f * (kGamma - 1.f) - 0.16f * kGamma;
 // Rich misfire limit of a spark-ignition charge, φ ~2 (prior; Heywood §9.4 gives
 // the rich side of stable combustion near φ 1.6-2)
 constexpr float kRichMisfire = 2.f;
+// Compressible flow through an orifice (Heywood, appendix C): mass flow = Cd·A·p0/sqrt(R·T0)·ψ(p/p0), with
+// ψ constant once the throat is sonic (p/p0 below 0.546 at γ = 1.3)
+float orificePsi(float x) {
+  constexpr float crit = 0.5457f;
+  x = std::clamp(x, crit, 1.f);
+  const float a = std::pow(x, 1.f / kGamma);
+  return a * std::sqrt(std::max(2.f * kGamma / (kGamma - 1.f) * (1.f - x / a), 0.f));
+}
 float misfireChance(float f) { return std::clamp((0.2f - f) / 0.15f, 0.f, 1.f); }
 float burnDegrees(float rpm) { return kBurnRefDeg * std::pow(std::max(rpm, 300.f) / kBurnRefRpm, 0.2f); }
 float wiebe(float x) {            // mass fraction burned, x in [0,1]
@@ -53,7 +62,7 @@ Combustion::Combustion(const EngineSpec& e, float fs, CombustionParams p, const 
   fire_ = firingAngles(e);
   if ((int)fire_.size() != e.cylinders) fire_.assign(e.cylinders, 0.f);
   cyl_.assign(e.cylinders, {});
-  for (auto& c : cyl_) { c.V = cylinderVolume(e_, 180.f); c.film = -1.f; }
+  for (auto& c : cyl_) c.film = -1.f;
   // each cylinder's fixed charge difference, from the seed (its own stream, so
   // the cycle-by-cycle draws are unchanged)
   {
@@ -66,8 +75,14 @@ Combustion::Combustion(const EngineSpec& e, float fs, CombustionParams p, const 
   }
   dv_ = 0.32f * e.bore;                                   // exhaust valve head diameter
   portArea_ = 2.f * float(M_PI) * 0.25f * dv_ * dv_;      // two valves
+  const float dvIn = 0.36f * e.bore;                      // inlet valve head, as in Intake
+  inletArea_ = 2.f * float(M_PI) * 0.25f * dvIn * dvIn;
+  const float out = kSeatOut * (e.valves.evcDeg - e.valves.evoDeg);
+  evo_ = e.valves.evoDeg - out;
+  evc_ = e.valves.evcDeg + out;
   evoLog_.reserve(1024);
   refill_ = 1.f - std::exp(-dt_ / 0.003f);
+  flowAlpha_ = 1.f - std::exp(-dt_ / 0.05f);
   // reciprocating mass per cylinder: piston, pin and rings (~0.42 kg) and a
   // third of the rod (~0.2 kg) for a typical 86 mm road engine, scaled with bore³
   recipMass_ = 0.63f * std::pow(e.bore / 0.086f, 3.f);
@@ -80,31 +95,39 @@ float Combustion::gauss() {
   return std::sqrt(-2.f * std::log(u1)) * std::cos(2.f * float(M_PI) * u2);
 }
 
-float Combustion::valveLift(float local) const {
-  const float a = e_.valves.evoDeg, b = e_.valves.evcDeg;
-  if (local < a || local > b) return 0.f;
-  const float s = std::sin(float(M_PI) * (local - a) / (b - a));
-  return s * s;
+float Combustion::lift(float local, float opens, float closes) {
+  const float out = kSeatOut * (closes - opens), a = opens - out, b = closes + out;
+  if (local <= a || local >= b) return 0.f;
+  return std::pow(std::sin(float(M_PI) * (local - a) / (b - a)), 1.7f);
 }
 
 void Combustion::pre(const EngineState& s, Network& net) {
   const float load = std::max(s.load, 0.f);
   const float trapped = manifoldPressure(load);
   const float cov = prm_.covIdle + (prm_.covLoad - prm_.covIdle) * std::min(load, 1.f);
+  // the cylinder reaches the manifold's pressure by the time its inlet valve closes, at any
+  // speed (`trapped` is the charge at IVC): within 3 ms, or a sixth of the stroke if shorter
+  const float refill = std::max(refill_, 1.f - std::exp(-6.f * 6.f * s.rpm * dt_ / std::max(e_.valves.ivcDeg - evc_, 60.f)));
   const float vTdc = cylinderVolume(e_, 0.f);
   const float vIvc = cylinderVolume(e_, e_.valves.ivcDeg);
 
-  // the burn's progress, one sample on at angle a (deg after firing TDC)
+  // the burn's progress, one sample on at angle a (deg after firing TDC), and the heat it
+  // has given. Heat released at volume V raises the pressure by (γ−1)·dQ/V, which then falls
+  // as V^−γ: later on it is worth V^(γ−1), so a late burn, which has done less work, leaves
+  // the gas hotter. Counted against the MBT burn at the same progress.
   const float degPerSample = 6.f * s.rpm * dt_;
   auto burnt = [&](Cyl& k, float a) {
     if (a >= k.burnStart && k.xp < 1.f) {
-      const float vMbt = cylinderVolume(e_, k.mbtStart + k.xp * k.burnDeg);
-      k.xp += degPerSample / k.burnDeg * std::pow(vMbt / cylinderVolume(e_, a), kExpansionExp);
+      const float late = cylinderVolume(e_, a) / cylinderVolume(e_, k.mbtStart + k.xp * k.burnDeg);
+      const float before = wiebe(k.xp);
+      k.xp += degPerSample / k.burnDeg * std::pow(late, -kExpansionExp);
+      k.heat += (wiebe(k.xp) - before) * std::pow(late, kGamma - 1.f);
     }
-    return wiebe(k.xp);
+    return k.heat;
   };
 
   crankTorque_ = 0;
+  float kgS = 0.f;  // out through the exhaust valves
   for (int c = 0; c < e_.cylinders; ++c) {
     Cyl& k = cyl_[c];
     const double local = wrap720(s.crankDeg - fire_[c]);
@@ -151,7 +174,7 @@ void Combustion::pre(const EngineState& s, Network& net) {
       const float burn = burnDegrees(s.rpm) * std::sqrt(std::max(1.f, kRefFlame / f));
       k.burnStart = kCa50 - kWiebe50 * burn + s.retardDeg;
       k.mbtStart = k.burnStart - s.retardDeg;
-      k.xp = 0.f;
+      k.xp = k.heat = 0.f;
       k.burnDeg = burn * std::max(0.5f, 1.f + 2.f * cov * gauss());
     }
     if (local < k.prevLocal - 360.0) {
@@ -163,9 +186,14 @@ void Combustion::pre(const EngineState& s, Network& net) {
     const float th = float(local);
     const VolumeSlope vs = cylinderVolumeSlope(e_, th);
     const float V = vs.v;
-    const float lift = valveLift(th);
+    if (k.V <= 0.f) {
+      // the first sample may fall anywhere in the cycle: start from gas at rest there
+      k.V = V;
+      k.mass = k.P * V / (kR * net.headerK());
+    }
+    const float lift = Combustion::lift(th, e_.valves.evoDeg, e_.valves.evcDeg);
 
-    if (lift <= 0.f && th < e_.valves.evoDeg) {
+    if (lift <= 0.f && th < evo_) {
       // closed: compression is already in Pc; polytropic expansion + burn
       const float motored = k.Pc * std::pow(vTdc / V, kGamma);
       k.P = motored * (1.f + k.burnScale * burnt(k, th));
@@ -180,7 +208,8 @@ void Combustion::pre(const EngineState& s, Network& net) {
         g.air = k.air - burned * kAfr;
         g.inert = burned * (1.f + kAfr);
         const float mass = k.air + k.fuel + k.residual / (1.f - k.residual) * k.air;
-        const float Tevo = k.P * k.V / (std::max(mass, 1e-9f) * kR);
+        if (mass > 0.f) k.mass = mass;  // (none yet if started mid-stroke)
+        const float Tevo = k.P * k.V / (k.mass * kR);
         g.T = Tevo * std::pow(std::min(1.f, kAtm / std::max(k.P, 1.f)), (kGamma - 1.f) / kGamma);
         g.flame = k.fired && xb > 0.02f && xb < 0.98f;
         after_.emit(c, g);
@@ -195,21 +224,44 @@ void Combustion::pre(const EngineState& s, Network& net) {
       // Exact solution of cylinder + valve + header node over one step:
       // U = Geff·(Pg − pb), dPg/dt = −γP/V·U, pb = blocked-end pressure.
       const float pb = net.valveBlockedPressure(c);
-      const float dP = std::fabs(k.P - kAtm - pb);
-      // upstream density: hot cylinder gas on outflow, header gas on backflow
+      // hot cylinder gas on outflow, header gas on backflow
       const bool outflow = k.P - kAtm > pb;
-      const float rho = outflow ? k.P / (287.f * 1100.f) : (kAtm + pb) / (287.f * 800.f);
+      // the gas flowing: the cylinder's own (its temperature from what is left in it) or the header's
+      const float Tup = outflow ? std::clamp(k.P * V / (k.mass * kR), 250.f, 2800.f) : net.headerK();
+      const float rho = (outflow ? k.P : kAtm + pb) / (kR * Tup);
       const float cd = outflow ? 0.7f : 0.45f;  // valves flow worse in reverse
-      const float G = cd * area * std::sqrt(2.f / (rho * std::max(dP, 2000.f)));
+      // The gas expands from the cylinder's pressure to the header's on its way through, so the
+      // header takes more volume than the cylinder gives, by the ratio of the pressures (the
+      // stagnation temperature is kept: the jet's speed is lost in the port). U = G·(P − p),
+      // G from the pressures as they stand (at least 2 kPa apart: the flow's square root).
+      const float ph = std::max(kAtm + net.valvePressure(c), 0.2f * kAtm);
+      const float hi = std::max(std::max(k.P, ph), std::min(k.P, ph) + 2000.f), lo = std::min(k.P, ph);
+      const float massRt = cd * area * hi * std::sqrt(kR * Tup) * orificePsi(lo / hi);  // ṁRT
+      const float G = massRt / ph / (hi - lo);
       const float Yh = net.headerY(c);
       const float Geff = G * Yh / (G + Yh);
       const float gauge = k.P - kAtm;
-      const float decay = std::exp(-kGamma * k.P * Geff * dt_ / V);
-      k.P = kAtm + pb + (gauge - pb) * decay;
+      // while both valves are open the cylinder also breathes with the inlet manifold
+      const float liftIn = Combustion::lift(th, e_.valves.ivoDeg, e_.valves.ivcDeg);
+      float Kin = 0.f;  // p·G of that path
+      if (liftIn > 0.f) {
+        const float up = std::max(std::max(k.P, trapped), std::min(k.P, trapped) + 2000.f), dn = std::min(k.P, trapped);
+        const float Tin = k.P > trapped ? std::clamp(k.P * V / (k.mass * kR), 250.f, 2800.f) : kChargeK;
+        const float mrt = 0.6f * inletArea_ * liftIn * up * std::sqrt(kR * Tin) * orificePsi(dn / up);
+        Kin = mrt / (up - dn);
+        k.mass = std::max(k.mass - mrt / (up - dn) * (k.P - trapped) / (kR * Tin) * dt_, 1e-7f);
+      }
+      const float Kex = ph * Geff;
+      const float rest = (Kex * pb + Kin * (trapped - kAtm)) / std::max(Kex + Kin, 1e-12f);  // gauge
+      k.P = kAtm + rest + (gauge - rest) * std::exp(-kGamma * (Kex + Kin) * dt_ / V);
       k.Yv = G;
+      const float out = (net.valveFlow(c) - net.valveExtFlow(c)) * ph / (kR * Tup);
+      kgS += out;
+      k.mass = std::max(k.mass - out * dt_, 1e-7f);
       // turbulent flow noise at the valve, scaled by dynamic pressure
       // through the valve only: a pop in the header adds flow at this node too
-      const float vel = std::fabs(net.valveFlow(c) - net.valveExtFlow(c)) / std::max(area, 1e-6f);
+      // (as fast as the upstream gas goes in, before it expands, and no faster than sound: sqrt(2γRT/(γ+1)))
+      const float vel = std::min(std::fabs(net.valveFlow(c) - net.valveExtFlow(c)) * ph / hi / std::max(area, 1e-6f), 600.f);
       const float fc = std::min(500.f + 40.f * vel, 14000.f);
       const float a = std::exp(-2.f * float(M_PI) * fc / fs_);
       k.noiseLp = (1.f - a) * (2.f * uni() - 1.f) + a * k.noiseLp;
@@ -219,7 +271,7 @@ void Combustion::pre(const EngineState& s, Network& net) {
       // after EVC: the intake stroke eases the cylinder toward manifold pressure
       // (intake not modelled yet), then compression from IVC to firing TDC
       if (th < e_.valves.ivcDeg) {
-        k.P += (trapped - k.P) * refill_;
+        k.P += (trapped - k.P) * refill;
         k.Pivc = k.P;
       } else {
         // compression; the burn starts before TDC (burnStart < 0)
@@ -239,6 +291,8 @@ void Combustion::pre(const EngineState& s, Network& net) {
     }
   }
 
+  exhaustKgS_ += flowAlpha_ * (kgS - exhaustKgS_);
+  net.setMeanFlow(std::max(exhaustKgS_, 0.f), gate() * prm_.noise);
   after_.step(net, gate());
 }
 

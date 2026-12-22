@@ -1,4 +1,5 @@
 #include "es/TurboModel.h"
+#include "es/ExhaustHeat.h"
 #include <algorithm>
 #include <cmath>
 
@@ -120,8 +121,7 @@ void TurboModel::update(float dt, float engineKgS, float load, float rpm, float 
   const float wgT = std::clamp((boost - 0.65f * set) / (1.5f * set) + wgInt_, 0.f, 1.f);
   s_.wastegate += (wgT - s_.wastegate) * std::min(1.f, dt / 0.02f);  // diaphragm actuator
   // turbine: nozzle + wastegate port pass the exhaust flow; solve the inlet pressure
-  const float rr = rpm / std::max(redline_, 1.f);
-  s_.turbineInK = fuelCut ? 550.f : 420.f + 520.f * std::min(load, 1.5f) * std::sqrt(std::max(rr, 0.f)) + 80.f * rr;
+  s_.turbineInK = fuelCut ? kFuelCutExhaustK : exhaustGasK(rpm, load);
   const float mt = engineKgS * (fuelCut ? 1.f : 1.07f);
   const float A = nozzleArea_ * (1.f + 2.f * s_.wastegate);
   const float k = 0.9f * A / std::sqrt(kR * s_.turbineInK);

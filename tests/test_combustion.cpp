@@ -1,9 +1,14 @@
 #include <doctest/doctest.h>
 #include "TestConfigs.h"
+#include "es/ExhaustHeat.h"
 #include "es/Fft.h"
 #include "es/Network.h"
+#include "es/PresetIO.h"
 #include "es/layers/Combustion.h"
 #include <cmath>
+#include <fstream>
+#include <sstream>
+#include <string>
 #include <vector>
 
 using namespace es;
@@ -217,4 +222,73 @@ TEST_CASE("cylinders_differ_by_a_fixed_charge_trim") {
   bool differs = false;
   for (size_t k = 0; k < a.size(); ++k) differs |= a[k] != c[k];
   CHECK(differs);  // another seed, another engine
+}
+
+// Every road car's exhaust gets louder with the throttle (DESIGN §6.1.2). Over the rev
+// range, not at one speed: a single harmonic crossing a pipe resonance can move 10 dB.
+static double exhaustDbA(const CarConfig& c, float load, bool cut) {
+  double e = 0;
+  const int kRevs = 7;
+  for (int r = 0; r < kRevs; ++r) {
+    const float rpm = c.engine.redlineRpm * (0.3f + 0.65f * r / (kRevs - 1));
+    NetworkOptions o; o.turbine = c.turbo.fitted;
+    auto net = Network::build(c.engine, c.exhaust, FS, 2, o);
+    Combustion comb(c.engine, FS, {}, c.exhaust);
+    const float hk = cut ? kFuelCutExhaustK : exhaustGasK(rpm, load);
+    net->setGasTemperature(hk, 300.f + 0.45f * (hk - 300.f), true);
+    EngineState s;
+    s.rpm = rpm; s.omega = s.crankOmega = rpm / 9.5493f; s.running = true; s.fuelCut = cut;
+    s.load = s.throttle = load; s.manifoldPa = manifoldPressure(load);
+    const int N = 1 << 14;
+    std::vector<float> re(N), im(N, 0.f);
+    for (int i = -12000; i < N; ++i) {
+      s.crankDeg = std::fmod(s.crankDeg + rpm * 6.0 / FS, 720.0);
+      comb.pre(s, *net); net->tick();
+      float x = 0;
+      for (int k = 0; k < net->radiatorCount(); ++k) x += net->radiated(k);
+      if (i >= 0) re[i] = x * (0.5f - 0.5f * std::cos(2 * float(M_PI) * i / N));
+    }
+    fft(re.data(), im.data(), N);
+    for (int k = 1; k < N / 2; ++k) {
+      const double f2 = std::pow(double(k) * FS / N, 2);
+      const double a = 1.2589 * 148693636.0 * f2 * f2 /
+                       ((f2 + 424.36) * std::sqrt((f2 + 11599.29) * (f2 + 544496.41)) * (f2 + 148693636.0));
+      e += (double(re[k]) * re[k] + double(im[k]) * im[k]) * a * a;
+    }
+  }
+  return 10 * std::log10(e);
+}
+
+TEST_CASE("every_road_cars_exhaust_rises_with_the_throttle") {
+  for (const char* n : {"i4_na", "i6", "v6_60", "v8_crossplane", "v12", "flat4_turbo_unequal"}) {
+    std::ifstream f(std::string(ES_SOURCE_DIR) + "/presets/" + n + ".json");
+    std::stringstream t; t << f.rdbuf();
+    const CarConfig c = *parseConfig(t.str(), nullptr);
+    const double light = exhaustDbA(c, 0.32f, false), half = exhaustDbA(c, 0.63f, false),
+                 full = exhaustDbA(c, 1.f, false), cut = exhaustDbA(c, 0.f, true);
+    MESSAGE(std::string(n) << ": light 0, half " << half - light << ", full " << full - light << ", fuel cut " << cut - light << " dB(A)");
+    CHECK(full - light > 1.5);
+    CHECK(full - cut > 0.0);  // lifting off is quieter
+  }
+}
+
+TEST_CASE("a_late_burn_leaves_hotter_gas") {
+  // US 5,303,168 Fig. 1B: 30 degrees of retard raises the exhaust temperature about 1.2
+  // times in deg F, 1.15 in K
+  auto gas = [](float retard) {
+    EngineSpec e = test::i4();
+    auto net = Network::build(e, test::exhaustI4(), FS, 1);
+    Combustion comb(e, FS, {}, test::exhaustI4());
+    EngineState s;
+    s.rpm = 3000; s.omega = s.crankOmega = 314.f; s.running = true; s.load = 0.5f; s.retardDeg = retard;
+    for (int i = 0; i < int(FS); ++i) {
+      s.crankDeg = std::fmod(s.crankDeg + 3000 * 6.0 / FS, 720.0);
+      comb.pre(s, *net); net->tick();
+    }
+    return comb.afterburn().gasK();
+  };
+  const float r = gas(30.f) / gas(0.f);
+  MESSAGE("30 degrees of retard: gas " << r << " times as hot");
+  CHECK(r > 1.08f);
+  CHECK(r < 1.22f);
 }

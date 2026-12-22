@@ -39,10 +39,10 @@
     "conRod": 0.14,
     "compressionRatio": 12.0,
     "valves": {
-      "evo": 130,
-      "evc": 370,
-      "ivo": 350,
-      "ivc": 590
+      "evo": 123,
+      "evc": 377,
+      "ivo": 344,
+      "ivc": 582
     },
     "redlineRpm": 9000,
     "idleRpm": 900,

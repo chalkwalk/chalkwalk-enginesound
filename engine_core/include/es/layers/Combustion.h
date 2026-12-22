@@ -55,16 +55,21 @@ class Combustion : public Layer {
     float V = 0;
     float burnScale = 1, burnStart = 0, burnDeg = 40.f;
     float mbtStart = 0, xp = 0;  // where an MBT spark would start; linear burn progress
+    float heat = 0;         // heat released so far, as the pressure it leaves (1 = a whole MBT burn)
     float Pc = 0;           // compression reference: pressure at TDC, motored
     float Pivc = 101325.f;  // pressure when the inlet valve closed
     bool open = false;
     float Yv = 0, noiseLp = 0;
+    float mass = 0;         // gas in the cylinder while the exhaust valve is open, kg
     float trimDraw = 0;     // this cylinder's unit normal draw for cylinderTrim
     // this cycle's charge (decided at IVC) and the fuel film on its port walls
     float air = 0, fuel = 0, residual = 0, film = 0;
     bool fired = false;
   };
-  float valveLift(float local) const;  // 0..1
+  // Valve lift, 0..1. Published timings are taken at 0.006 in of lift, not at the seat (SAE
+  // J604), and a cam is 42-60 deg shorter at 0.050 in (270 vs 210-228): both fit sin^1.7
+  // with the seats a further 0.034 of the timed duration out at each end.
+  static float lift(float local, float opens, float closes);
   float gauss();
   float uni();
 
@@ -73,7 +78,8 @@ class Combustion : public Layer {
   float fs_, dt_;
   std::vector<float> fire_;
   std::vector<Cyl> cyl_;
-  float dv_, portArea_, refill_ = 0;
+  float dv_, portArea_, inletArea_ = 0, evo_ = 0, evc_ = 0;  // seat to seat, deg
+  float refill_ = 0, exhaustKgS_ = 0, flowAlpha_ = 0;
   float crankTorque_ = 0, recipMass_ = 0, pistonArea_ = 0;
   std::minstd_rand rng_;
   std::vector<float> evoLog_;

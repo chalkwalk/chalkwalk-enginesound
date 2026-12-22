@@ -20,6 +20,15 @@ class Pipe {
   // taken out of the line so low modes keep their tuning. Call before
   // setTemperature (or follow it with one). hfLossDb 0 turns it off.
   void setAbsorption(float hfLossDb, float cornerHz);
+  // Finite-amplitude propagation (DESIGN §5.6): a crest travels faster than a trough, by
+  // (γ+1)/(2γ)·p/p0 of the sound speed, so a strong wave steepens along the pipe and its
+  // energy moves into the upper harmonics; where a crest catches what went before it, a
+  // shock, the overtaken part is lost. Never adds energy. Off by default: a linear pipe.
+  // Allocates; call before setTemperature.
+  void setFiniteAmplitude(bool on);
+  // Turbulent wall friction (DESIGN §5.5): Δp = f·(L/D)·½ρu|u|, as a loss per pass,
+  // exp(−f·L·|u|/(2·D·c)), |u| smoothed over 5 ms. Darcy f; 0 turns it off.
+  void setFriction(float darcy) { friction_ = darcy; }
   float outA() const { return outA_; }  // wave arriving at end A (travelling B→A)
   float outB() const { return outB_; }  // wave arriving at end B (travelling A→B)
   void inA(float p) { inA_ = p; }       // wave leaving end A into the pipe
@@ -35,6 +44,9 @@ class Pipe {
 
  private:
   float read(const std::vector<float>& buf) const;
+  // the last sample to arrive: how many samples from now, and its pressure
+  struct Front { float at = 2.f, p = 0.f; };
+  void send(std::vector<float>& buf, Front& f, float p);
   void computeLoss(float tempK);
   float length_, area_, radius_, fs_, lossMul_;
   float Y_ = 1.f, D_ = 2.f, Dtarget_ = 2.f, dD_ = 0.f;
@@ -47,7 +59,10 @@ class Pipe {
   std::vector<float> bufR_, bufL_;  // R: A→B, L: B→A
   unsigned mask_, w_ = 0;
   float inA_ = 0, inB_ = 0, outA_ = 0, outB_ = 0;
-  bool clamped_ = false;
+  bool clamped_ = false, finite_ = false;
+  Front frontR_, frontL_;
+  float friction_ = 0.f, uAbs_ = 0.f, uAlpha_ = 0.f, turb_ = 1.f;
+  unsigned count_ = 0;
 };
 
 }  // namespace es::wg
