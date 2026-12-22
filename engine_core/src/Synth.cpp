@@ -23,6 +23,7 @@ struct Synth::Instance {
   std::vector<float> src;  // per listener source, this sample
   size_t firstLayer = 0;
   int listenerPos = -1;
+  float ear[3] = {};
   float headerK = 500.f, tailK = 350.f;
 };
 
@@ -113,6 +114,10 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
   if (I.listenerPos != listener_.load()) {
     I.listenerPos = listener_.load();
     I.listener->setPosition(ListenerPos(I.listenerPos));
+  }
+  if (I.ear[0] != ear_[0].load() || I.ear[1] != ear_[1].load() || I.ear[2] != ear_[2].load()) {
+    for (int k = 0; k < 3; ++k) I.ear[k] = ear_[k].load();
+    I.listener->setEar(I.ear[0], I.ear[1], I.ear[2]);
   }
   I.vehicle->setControls(c);
   bool anySolo = false;

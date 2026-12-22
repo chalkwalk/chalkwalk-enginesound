@@ -30,6 +30,7 @@ void Listener::setPosition(ListenerPos p) { pos_ = p; layout(); }
 void Listener::layout() {
   float lx, ly, lz;
   if (pos_ == ListenerPos::ExteriorRear) { lx = -5.f; ly = 0.f; lz = 1.2f; }
+  else if (pos_ == ListenerPos::Cabin) { lx = ear_[0]; ly = ear_[1]; lz = ear_[2]; }
   else { lx = 1.5f; ly = 0.f; lz = 0.9f; }
   paths_.clear();
   const float k = std::tan(343.f / kHead / fs_);  // the head's corner, 2c/a rad/s
@@ -49,7 +50,7 @@ void Listener::layout() {
       path.ear[e].b0 = (k + alpha) / (k + 1.f);
       path.ear[e].b1 = (k - alpha) / (k + 1.f);
     }
-    if (t.enclosed && pos_ != ListenerPos::EngineBay) {
+    if (t.enclosed && pos_ == ListenerPos::ExteriorRear) {
       path.g *= std::pow(10.f, -10.f / 20.f);
       path.lpA = std::exp(-2.f * float(M_PI) * 1200.f / fs_);
     }

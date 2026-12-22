@@ -86,3 +86,28 @@ TEST_CASE("both_ears_hear_every_source") {
   CHECK(std::fabs(ears(ahead, 5000)) < 0.1);
   CHECK(std::fabs(ears(intake, 200)) < 1.0);
 }
+
+// In the cockpit view the ear is where the eye is, not in the engine bay
+TEST_CASE("the_cabins_ear_is_the_drivers") {
+  auto net = Network::build(test::i4(), test::exhaustI4(), FS, 2);
+  auto hear = [&](ListenerPos pos, float y) {
+    const RadiatorTap turbo{1.0f, -0.35f, 0.6f, true};
+    Listener li(*net, FS, {turbo});
+    li.setEar(-0.4f, y, 1.1f);
+    li.setPosition(pos);
+    std::vector<float> src(size_t(li.sourceCount()), 0.f);
+    double a = 0, b = 0;
+    for (int i = 0; i < 24000; ++i) {
+      src.back() = std::sin(2 * float(M_PI) * 8000.f * float(i) / FS);
+      float l, r;
+      li.process(src.data(), l, r);
+      if (i >= 4800) { a += double(l) * l; b += double(r) * r; }
+    }
+    return 10 * std::log10(b / a);
+  };
+  const double bay = hear(ListenerPos::EngineBay, 0.36f), left = hear(ListenerPos::Cabin, 0.36f), mid = hear(ListenerPos::Cabin, -0.35f);
+  MESSAGE("a turbo on the right, right ear over left at 8 kHz: engine bay " << bay << " dB, left-hand seat " << left << ", seat in line with it " << mid);
+  CHECK(left > 1.0);
+  CHECK(left < bay);
+  CHECK(std::fabs(mid) < 0.5);
+}
