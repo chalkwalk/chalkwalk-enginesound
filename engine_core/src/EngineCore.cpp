@@ -49,7 +49,7 @@ EngineCoreOut EngineCore::stepMotor(float dt, float rpm, float pedal, bool runni
   const MotorSpec& m = e_.motor;
   const float w = std::fabs(rpm) * 2.f * float(M_PI) / 60.f, dir = rpm < 0.f ? -1.f : 1.f;
   const float most = std::min(m.peakTorque * torqueLimit_, m.powerAt(std::fabs(rpm)) * driveLimit_ / std::max(w, 1.f));
-  const float top = clampf((e_.redlineRpm - std::fabs(rpm)) / 200.f, 0.f, 1.f);  // the inverter's speed limit
+  const float top = clampf((e_.redlineRpm - std::fabs(rpm)) / m.limiterBandRpm, 0.f, 1.f);  // the inverter's speed limit
   constexpr float kLift = 0.06f;  // pedal travel over which regeneration gives way to drive
   float want = 0.f;
   if (running) {

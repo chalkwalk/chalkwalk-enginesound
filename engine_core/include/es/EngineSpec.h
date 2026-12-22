@@ -45,6 +45,7 @@ struct MotorSpec {
   // (fadeRpm / rpm)^fadePower; 0: never
   float fadeRpm = 0.f, fadePower = 1.f;
   float powerAt(float rpm) const { return fadeRpm > 0.f && rpm > fadeRpm ? peakPowerW * std::pow(fadeRpm / rpm, fadePower) : peakPowerW; }
+  float limiterBandRpm = 200.f;   // the drive is faded out over this much below the redline
   float liftRegenNm = 90.f;       // braking torque with the pedal released
   float frontShare = 0.4f;
   int polePairs = 4, slots = 48;
