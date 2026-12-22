@@ -8,6 +8,10 @@ constexpr float kHead = 0.0875f;  // a head's radius, m
 // A car's outside-to-inside level difference with the windows up: 15-20 dB to 1.6 kHz, 50 dB at 10 kHz
 // (measured with the source inside; see DESIGN §7)
 constexpr float kShellDb = -17.5f, kShellHz = 3200.f;
+// The tyres come through the floor and arches instead: a panel keeps out 6 dB more an octave (the mass law), where
+// that curve, of seals and vents, is flat. The corner is set so that ordinary closed cars come to about 70 dB(A)
+// in all at 130 km/h, the middle of 32 measured (62-77; DESIGN §7)
+constexpr float kFloorHz = 500.f;
 // The cabin: 3.35 m3 (a saloon's), its sound gone (60 dB) in 0.07 s (a prior), so Sabine's absorption is
 // 7.7 m2. A panel 0.7 m from the ear then sends 1/(2 pi r^2) straight to it for every 4/A off the surfaces
 constexpr float kT60 = 0.07f, kDirect = 0.38f;
@@ -127,6 +131,7 @@ void Listener::layout() {
       path.g *= std::pow(10.f, -10.f / 20.f);
       path.lpA = std::exp(-2.f * float(M_PI) * 1200.f / fs_);
     }
+    if (t.under && closed_ && pos_ == ListenerPos::Cabin) path.lpA = std::exp(-2.f * float(M_PI) * kFloorHz / fs_);
     paths_.push_back(path);
   }
 }

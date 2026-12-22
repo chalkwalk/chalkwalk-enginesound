@@ -19,7 +19,7 @@ Tyres::Tyres(float fs) : fs_(fs) {
 
 RadiatorTap Tyres::pointTap(int i) const {
   const bool front = i < 2, left = (i % 2) == 0;
-  return {front ? 1.3f : -1.3f, left ? 0.78f : -0.78f, 0.1f, false};
+  return {front ? 1.3f : -1.3f, left ? 0.78f : -0.78f, 0.1f, false, true};
 }
 
 float Tyres::noise() {

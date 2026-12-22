@@ -81,3 +81,16 @@ TEST_CASE("outside_the_car_a_cabin_changes_nothing") {
   for (auto pos : {ListenerPos::ExteriorRear, ListenerPos::EngineBay})
     CHECK(both(hear(true, 1000.f, ahead, pos)) == both(hear(false, 1000.f, ahead, pos)));
 }
+
+// Tyres come through the floor, not past the windows: the same to a couple of hundred Hz, less and less above
+TEST_CASE("a_closed_cars_floor_keeps_more_of_the_tyres_out") {
+  const RadiatorTap by{1.3f, 0.78f, 0.05f, false}, under{1.3f, 0.78f, 0.05f, false, true};
+  for (float hz : {125.f, 500.f, 1000.f, 2000.f}) {
+    const double d = both(hear(true, hz, by)) - both(hear(true, hz, under));
+    MESSAGE(hz << " Hz: " << d << " dB more kept out by the floor");
+    CAPTURE(hz);
+    CHECK(std::fabs(d - 10 * std::log10(1 + hz * hz / 250000.0)) < 1.0);
+    CHECK(both(hear(false, hz, by)) == both(hear(false, hz, under)));  // an open car
+  }
+  CHECK(both(hear(true, 1000.f, by, ListenerPos::ExteriorRear)) == both(hear(true, 1000.f, under, ListenerPos::ExteriorRear)));
+}

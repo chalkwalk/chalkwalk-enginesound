@@ -22,7 +22,7 @@ class Rolling : public Layer {
   void pre(const EngineState&, Network&) override;
   int pointCount() const override { return 4; }
   float pointOut(int i) const override { return out_[i]; }
-  RadiatorTap pointTap(int i) const override { return {i < 2 ? 1.3f : -1.3f, i % 2 == 0 ? 0.78f : -0.78f, 0.05f, false}; }
+  RadiatorTap pointTap(int i) const override { return {i < 2 ? 1.3f : -1.3f, i % 2 == 0 ? 0.78f : -0.78f, 0.05f, false, true}; }
 
   static constexpr int kBands = 8;
   // the whole car's sound power in a band (63 Hz · 2^b), dB re 1 pW

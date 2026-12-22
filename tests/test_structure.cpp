@@ -126,4 +126,32 @@ TEST_CASE("structure_leads_the_lows_in_the_cabin") {
   CHECK(seat("i4_na", 8, 2500.f, 0.3f, 0, ListenerPos::ExteriorRear)[10] < 0);                // nobody outside hears it
 }
 
+// Closed cars measured at 130 km/h: 62-77 dB(A) (Auto Swiat, 2010, the best and worst of its tests); at 70 mph
+// 64-68 (Car and Driver); a saloon at 100 km/h, 66 (Archives of Acoustics 44(2), 2019)
+TEST_CASE("a_closed_car_cruises_as_loud_as_real_ones") {
+  auto cruise = [](float kmh) {
+    Synth s(FS);
+    s.requestConfig(preset("i6"));
+    s.pollConfig();
+    s.setMasterGain(1e-3f);
+    s.setListener(ListenerPos::Cabin);
+    s.setClosed(true);
+    Controls c;
+    c.external = true; c.externalRpm = 23.f * kmh; c.gear = 6; c.externalSpeedMs = c.airSpeedMs = kmh / 3.6f; c.dragArea = 0.65f;
+    c.throttle = 0.15f; c.externalTorqueNm = 60.f;
+    for (auto& t : c.tyres) { t.load = 3500.f; t.rollSpeed = kmh / 3.6f; }
+    s.setControls(c);
+    std::vector<float> L(1 << 16), R(1 << 16);
+    s.process(L.data(), R.data(), int(L.size()));
+    s.process(L.data(), R.data(), int(L.size()));
+    for (float& v : L) v *= 1e3f;
+    return octaves(L)[10];
+  };
+  const double a = cruise(100.f), b = cruise(113.f), c = cruise(130.f);
+  MESSAGE("a straight-six at a cruise: " << a << " dB(A) at 100 km/h, " << b << " at 113, " << c << " at 130");
+  CHECK(std::fabs(a - 66) < 2.5);
+  CHECK(b > 64); CHECK(b < 70);
+  CHECK(c > 67); CHECK(c < 73);
+}
+
 TEST_CASE("structure_layer_registered") { CHECK(std::string(Synth::layerName(8)) == "structure"); }

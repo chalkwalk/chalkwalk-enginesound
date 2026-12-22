@@ -24,7 +24,7 @@ class Listener {
   void setEar(float x, float y, float z) { ear_[0] = x; ear_[1] = y; ear_[2] = z; if (pos_ == ListenerPos::Cabin) layout(); }
   // Cabin only. Closed: every source comes in through the body, quieter and duller, part of it straight to
   // the ears and the rest off the cabin's surfaces (DESIGN §7). Open (a roadster, a single-seater): neither
-  void setClosed(bool c) { closed_ = c; }
+  void setClosed(bool c) { if (c != closed_) { closed_ = c; layout(); } }
   int sourceCount() const { return int(taps_.size()); }
   // src: one pressure at 1 m per source, in the order above
   void process(const float* src, float& L, float& R);

@@ -27,7 +27,8 @@ struct NetworkOptions {
 
 // Source position in the car frame, m (x forward, y left). `enclosed`: inside the
 // engine bay, so heard from outside through the bonnet, undertray and body.
-struct RadiatorTap { float x = 0, y = 0, z = 0; bool enclosed = false; };
+// under: beneath the floor and in the wheel arches (the tyres), which keep more out of a closed cabin
+struct RadiatorTap { float x = 0, y = 0, z = 0; bool enclosed = false, under = false; };
 
 // A coupled acoustic network (the exhaust, or the intake): pipes joined at
 // junctions, one valve termination per cylinder, open ends that radiate.
