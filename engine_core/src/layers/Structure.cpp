@@ -24,13 +24,15 @@ constexpr float kRoad[Structure::kBands] = {59.f, 63.f, 66.f, 52.f};
 constexpr float kPerDecade = 13.f;
 // Surfaces against those rollers (priors). ISO 8608's classes are 6 dB apart: the rollers taken as a class C
 // road, a track as A to B, loose gravel as D; grass as rough in the long waves, damped in the short.
+// Glued gravel is rough as the loose is, level in the long waves but unyielding under the tread.
 constexpr float kTarmac = -9.f;
-constexpr float kGravel[Structure::kBands] = {6.f, 6.f, 4.f, 2.f}, kGrass[Structure::kBands] = {4.f, 1.f, -8.f, -13.f};
+constexpr float kGravel[Structure::kBands] = {6.f, 6.f, 4.f, 2.f}, kGrass[Structure::kBands] = {4.f, 1.f, -8.f, -13.f},
+                kBonded[Structure::kBands] = {4.f, 6.f, 6.f, 5.f};
 constexpr int kEvery = 32;
 }  // namespace
 
 float Structure::roadDb(int b, float v, int surface) {
-  const float s = surface == 3 ? kGravel[b] : surface == 2 ? kGrass[b] : kTarmac;
+  const float s = surface == 4 ? kBonded[b] : surface == 3 ? kGravel[b] : surface == 2 ? kGrass[b] : kTarmac;
   return kRoad[b] + s + kPerDecade * std::log10(std::max(v, 0.1f) * 3.6f / 80.f);
 }
 

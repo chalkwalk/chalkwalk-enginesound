@@ -15,12 +15,15 @@ constexpr float kGravel[8] = {11.f, 11.f, 10.f, 8.f, 2.f, 2.f, 6.f, 10.f};
 // Grass: no measurement found. Prior: 3 dB(A) quieter than asphalt (the owner's judgement, 2026-12-22): uneven
 // ground below 500 Hz, and soft, so neither tread slap nor air pumping above; the blades' swish on top.
 constexpr float kGrass[8] = {7.6f, 7.6f, 6.6f, 3.6f, -3.4f, -6.4f, -4.4f, -0.4f};
+// Gravel glued down with resin: no measurement found. Prior: as rough as loose gravel to the tyre (its bands
+// below 1 kHz), with no stones to click; the gaps between them let the air out from under the tread.
+constexpr float kBonded[8] = {11.f, 11.f, 10.f, 8.f, 2.f, -2.f, -3.f, -3.f};
 constexpr float kStonesPerM = 30.f, kStoneS = 0.0015f;  // stones struck per metre and wheel, and a click's decay (priors)
 constexpr int kEvery = 32;  // samples between level updates
 }  // namespace
 
 float Rolling::powerDb(int b, float v, int surface) {
-  return kA[b] + kB[b] * std::log10(std::max(v, 0.1f) * 3.6f / 70.f) + (surface == 3 ? kGravel[b] : surface == 2 ? kGrass[b] : 0.f);
+  return kA[b] + kB[b] * std::log10(std::max(v, 0.1f) * 3.6f / 70.f) + (surface == 4 ? kBonded[b] : surface == 3 ? kGravel[b] : surface == 2 ? kGrass[b] : 0.f);
 }
 
 Rolling::Rolling(float fs) : fs_(fs), stoneDecay_(std::exp(-1.f / (kStoneS * fs))) {

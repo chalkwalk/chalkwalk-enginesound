@@ -42,7 +42,7 @@ float Tyres::normSlip(const TyreContact& t) {
 }
 
 float Tyres::scrubDrive(const TyreContact& t) {
-  if (t.load <= 0.f || t.surface >= 2) return 0.f;
+  if (t.load <= 0.f || t.surface == 2 || t.surface == 3) return 0.f;
   return smooth(1.f, 2.f, normSlip(t)) * smooth(1.f, 12.f, t.slipSpeed) * std::min(t.load / kFz0, 2.f);
 }
 
@@ -62,7 +62,7 @@ void Tyres::pre(const EngineState& s, Network&) {
   for (int i = 0; i < 4; ++i) {
     Wheel& w = w_[i];
     const TyreContact& t = s.tyres[i];
-    const bool off = t.surface >= 2 && t.load > 0.f;
+    const bool off = (t.surface == 2 || t.surface == 3) && t.load > 0.f;  // (glued gravel, 4: a slide scrubs, too rough to squeal)
     const float sq = squealDrive(t);
     const float sc = scrubDrive(t);
     // (sliding only: `Rolling` has the rolling)

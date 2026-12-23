@@ -76,6 +76,14 @@ TEST_CASE("grass_rolls_quieter_and_gravel_louder_than_tarmac") {
   }
 }
 
+// Gravel glued down with resin (priors): it rumbles as the loose bed does, without its stones' clicks
+TEST_CASE("glued_gravel_rumbles_without_the_crunch") {
+  const auto road = octaves(80.f, 0), gravel = octaves(80.f, 3), glued = octaves(80.f, 4);
+  CHECK(glued[2] - road[2] > 6);
+  CHECK(std::fabs(glued[2] - gravel[2]) < 2);
+  CHECK(gravel[6] - glued[6] > 5);
+}
+
 TEST_CASE("rolling_noise_needs_a_turning_wheel_on_the_ground") {
   for (double v : octaves(100.f, 0, 0.f)) CHECK(v < 0.0);    // in the air
   for (double v : octaves(0.f)) CHECK(v < 0.0);              // parked
