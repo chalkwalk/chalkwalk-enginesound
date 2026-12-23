@@ -114,7 +114,7 @@
       1.0,
       0.85
     ],
-    "finalDrive": 3.7,
+    "finalDrive": 4.4,
     "wheelRadius": 0.33,
     "mass": 1500,
     "cdA": 0.62,
