@@ -4,7 +4,8 @@
 import json, os
 
 def pipe(l, d): return {"length": l, "diameter": d}
-HATCH = {"gearRatios": [3.6, 2.1, 1.4, 1.0, 0.8], "finalDrive": 4.1, "wheelRadius": 0.31,
+# (3rd to 5th from drag-strip runs of the race car, 5th geared for 130 mph at the limiter: DESIGN 16.13)
+HATCH = {"gearRatios": [3.6, 2.1, 1.56, 1.23, 0.98], "finalDrive": 4.1, "wheelRadius": 0.31,
          "mass": 1250, "cdA": 0.65, "rollCoeff": 0.012, "brakeTorqueMax": 3000}
 SPORTS = {"gearRatios": [3.2, 2.1, 1.5, 1.2, 1.0, 0.85], "finalDrive": 3.7, "wheelRadius": 0.33,
           "mass": 1500, "cdA": 0.62, "rollCoeff": 0.012, "brakeTorqueMax": 4000}
