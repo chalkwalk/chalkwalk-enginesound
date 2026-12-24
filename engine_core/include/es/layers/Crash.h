@@ -16,12 +16,13 @@ namespace es {
 //    wall (the speed: a prior), and grows with v: the energy with v², over a time that hardly changes.
 //  - Priors: the panels' tones and how fast they die (their loss with trim on), the clicks' number, as loud at
 //    1 m outside as in the cabin, a scrape 30 dB under a blow at the same speed.
-// Not in: glass, the pieces' own fall, other cars' blows.
+// Not in: glass, the pieces' own fall.
 class Crash : public Layer {
  public:
   explicit Crash(float fs);
   const char* name() const override { return "crash"; }
-  void pre(const EngineState&, Network&) override;
+  void pre(const EngineState& s, Network&) override { next(s.blow); }
+  void next(const Blow&);  // (a sample on: another car's has no engine model round it)
   int pointCount() const override { return 1; }
   float pointOut(int) const override { return out_; }
   RadiatorTap pointTap(int) const override { return {1.6f, 0.f, 0.6f, false}; }

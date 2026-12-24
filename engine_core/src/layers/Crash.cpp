@@ -36,10 +36,9 @@ float Crash::unit() {
   return float(rng_ >> 8) * (1.f / 16777216.f);
 }
 
-void Crash::pre(const EngineState& s, Network&) {
-  const Blow& b = s.blow;
+void Crash::next(const Blow& b) {
   if (!started_) { started_ = true; seen_ = b.count; }  // (a new engine's layer does not replay the last blow)
-  const float pa = 20e-6f * std::pow(10.f, kPeakDb / 20.f) * kScale / kAtSpeed;  // Pa per m/s
+  static const float pa = 20e-6f * std::pow(10.f, kPeakDb / 20.f) * kScale / kAtSpeed;  // Pa per m/s
   if (b.count != seen_) {
     seen_ = b.count;
     const float len = seconds(b.speed), amp = pa * b.speed * b.soft;

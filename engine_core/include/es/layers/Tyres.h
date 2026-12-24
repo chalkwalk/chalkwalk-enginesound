@@ -22,7 +22,9 @@ class Tyres : public Layer {
  public:
   explicit Tyres(float fs);
   const char* name() const override { return "tyres"; }
-  void pre(const EngineState&, Network&) override;
+  void pre(const EngineState& s, Network&) override { next(s.tyres); }
+  void next(const TyreContact* four);  // (a sample on: another car's have no engine model with them)
+  bool silent(const TyreContact* four) const;  // nothing sounding, and nothing about to
   int pointCount() const override { return 4; }
   float pointOut(int i) const override { return out_[i]; }
   RadiatorTap pointTap(int i) const override;

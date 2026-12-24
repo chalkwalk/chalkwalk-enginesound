@@ -57,11 +57,18 @@ float Tyres::squealDrive(const TyreContact& t) {
   return onset * slide * moving * std::min(t.load / kFz0, 2.f);
 }
 
-void Tyres::pre(const EngineState& s, Network&) {
+bool Tyres::silent(const TyreContact* t) const {
+  for (int i = 0; i < 4; ++i)
+    if (w_[i].sq > 1e-4f || w_[i].sc > 1e-4f || w_[i].off > 1e-4f || squealDrive(t[i]) > 0.f || scrubDrive(t[i]) > 0.f ||
+        ((t[i].surface == 2 || t[i].surface == 3) && t[i].load > 0.f && t[i].slipSpeed > 0.5f)) return false;
+  return true;
+}
+
+void Tyres::next(const TyreContact* four) {
   const float a = 1.f - std::exp(-1.f / (0.015f * fs_));  // 15 ms smoothing of the drives
   for (int i = 0; i < 4; ++i) {
     Wheel& w = w_[i];
-    const TyreContact& t = s.tyres[i];
+    const TyreContact& t = four[i];
     const bool off = (t.surface == 2 || t.surface == 3) && t.load > 0.f;  // (glued gravel, 4: a slide scrubs, too rough to squeal)
     const float sq = squealDrive(t);
     const float sc = scrubDrive(t);

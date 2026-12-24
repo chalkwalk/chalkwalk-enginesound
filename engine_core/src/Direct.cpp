@@ -265,6 +265,16 @@ void OtherCars::process(float* L, float* R, int n) {
       p.voice.set(c.rpm, c.load, c.fuelCut, c.running && on);
       p.voice.setRoad(on ? c.speed : 0.f, c.surface, c.wet);
       p.voice.process(dry_.data(), len);
+      if (on) p.blow = c.blow;
+      const bool slide = on && !p.tyres.silent(c.tyres);
+      for (int s = 0; s < len; ++s) {
+        if (slide) {
+          p.tyres.next(c.tyres);
+          for (int k = 0; k < 4; ++k) dry_[size_t(s)] += p.tyres.pointOut(k);
+        }
+        p.crash.next(p.blow);
+        dry_[size_t(s)] += p.crash.pointOut(0);
+      }
       const float fk = 1.f - std::exp(-1.f / (0.03f * fs_));
       for (int s = 0; s < len; ++s) {
         const unsigned w = (w_ + unsigned(s)) & (kLine - 1);

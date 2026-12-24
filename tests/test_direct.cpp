@@ -172,3 +172,45 @@ TEST_CASE("another_cars_tyres_are_heard_at_the_rolling_layers_level") {
   for (int b = 0; b < Rolling::kBands; ++b) want += std::pow(10., (Rolling::powerDb(b, 30.f) - 8.) / 10.);
   CHECK(db(x, 24000) == doctest::Approx(10. * std::log10(want)).epsilon(0.015));
 }
+
+TEST_CASE("another_cars_slide_and_crash_are_heard_once_and_from_their_distance") {
+  auto t = table("i4_na");
+  auto rmsAfter = [&](float dist, bool slide, float hit, std::vector<float>* paused = nullptr) {
+    OtherCars o(48000.f);
+    o.setTable(0, t);
+    OtherCarsState s;
+    OtherCar& c = s.car[0];
+    c.on = true;  // (engine off, standing: only what is asked for)
+    c.x = dist;
+    c.surface = 0;
+    std::vector<float> l(4800), r(4800);
+    o.write(s);
+    for (int k = 0; k < 10; ++k) o.process(l.data(), r.data(), 4800);
+    if (slide) for (TyreContact& w : c.tyres) { w.load = 3500; w.slipSpeed = 10; w.slipRatio = 0.3f; }
+    if (hit > 0) c.blow = {1, hit, 1, 0};
+    o.write(s);
+    double e = 0;
+    float most = 0;
+    for (int k = 0; k < 5; ++k) { o.process(l.data(), r.data(), 4800); for (float v : l) { e += v * v; most = std::max(most, std::fabs(v)); } }
+    if (paused) {
+      for (int k = 0; k < 20; ++k) o.process(l.data(), r.data(), 4800);
+      o.write(OtherCarsState{});
+      for (int k = 0; k < 10; ++k) o.process(l.data(), r.data(), 4800);
+      o.write(s);
+      for (int k = 0; k < 3; ++k) { o.process(l.data(), r.data(), 4800); paused->insert(paused->end(), l.begin(), l.end()); }
+    }
+    return std::pair<double, float>(std::sqrt(e / 24000), most);
+  };
+  const auto idle = rmsAfter(10, false, 0), slide = rmsAfter(10, true, 0), slideFar = rmsAfter(40, true, 0);
+  std::vector<float> resumed;
+  const auto crash = rmsAfter(10, false, 13.4f, &resumed);
+  float again = 0;
+  for (float v : resumed) again = std::max(again, std::fabs(v));
+  MESSAGE("10 m: idle " << idle.first << ", sliding " << slide.first << " Pa, at 40 m " << slideFar.first << "; a 30 mph crash peaks " << crash.second << " Pa, after a pause " << again);
+  CHECK(idle.first < 1e-3);
+  CHECK(slide.first > 0.05);
+  CHECK(slide.first < 0.6);
+  CHECK(slide.first / slideFar.first == doctest::Approx(4.).epsilon(0.25));
+  CHECK(20 * std::log10(crash.second / 20e-6f) == doctest::Approx(122).epsilon(0.05));  // 145 at 1 m, 20 less at 10, split between two ears
+  CHECK(again < 1e-3f);
+}
