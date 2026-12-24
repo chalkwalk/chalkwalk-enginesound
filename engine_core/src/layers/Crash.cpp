@@ -10,16 +10,17 @@ constexpr float kHz[19] = {34, 47, 62, 84, 112, 150, 200, 262, 330, 402, 480, 61
 constexpr float kLowQ = 3.5f, kMidQ = 4.f, kTopQ = 4.f;
 constexpr float kShare[3] = {0.48f, 0.42f, 0.085f};  // the small buckles' energy, in the bands of the crash tests; the folds bring most of the lows
 constexpr float kRate = 48000.f;     // small buckles a second while all of it folds (more than one a sample is one of their summed size)
-constexpr float kFade = 0.6f;       // s: how fast what still gives thins out after a 30 mph blow
+constexpr float kFade = 0.085f;      // s: how fast what still gives thins out after a 30 mph blow,
+constexpr float kSlow = 4.5f, kLast = 0.10f;  // and how much slower once only the loose parts are left, a tenth of it
 constexpr float kAlpha = 1.45f;      // of the small buckles' energies, over three decades
 constexpr float kFold[3] = {0.045f, 0.11f, 0.24f};  // m: a rail's fold, a wing's or bonnet's, a side's
 constexpr float kPart[3] = {0.40f, 0.35f, 0.25f};   // how the folds' force is shared among them
 constexpr float kThud = 3.4f, kBend = 2.6f;         // the whole body's jolt and the folds', against the small buckles
-constexpr float kGiving = 22.f;      // parts a second giving way just after the blow
+constexpr float kGiving = 45.f;      // parts a second giving way just after the blow
 constexpr float kScrapeDb = -38.5f;  // (a click; there are 500 a metre)
-constexpr float kScale = 0.70f;       // brings a 30 mph blow's peak to kPeakDb (tests/test_crash.cpp)
+constexpr float kScale = 0.58f;       // brings a 30 mph blow's peak to kPeakDb (tests/test_crash.cpp)
 constexpr float kSmall = 110.f;       // Hz: a wavelength about twice a car's width; below it the push flows round the body
-constexpr float kInside = 1600.f;    // Hz: above it the body keeps the highs out of the cabin
+constexpr float kInside = 600.f;    // Hz: above it the body keeps the highs out of the cabin
 }  // namespace
 
 Crash::Crash(float fs) : fs_(fs) {
@@ -34,6 +35,7 @@ Crash::Crash(float fs) : fs_(fs) {
     b0_[m] = 0.5f * std::sqrt(kShare[band] * (band == 2 ? kTop[m - 15] : band == 1 ? 0.25f : 1.f / kLow) * 2.f * (1.f - r * r));
     const float heard = 1.f / (1.f + std::pow(kSmall / kHz[m], 3.f));
     b0_[m] *= heard;
+    in_[m] = std::min(1.f / heard, 14.f) / (1.f + std::pow(kHz[m] / kInside, 1.7f));  // inside, the panels push on a closed room: the lows whole
     push_[m] = 0.5f * (1.f - r * r) * (m & 1 ? -1.f : 1.f) * heard;  // a slow force: nothing at rest, and little below what a car is large enough to radiate
   }
 }
@@ -78,7 +80,9 @@ void Crash::next(const Blow& b) {
     // (a lesser one is lost in what still goes on)
     if (amp * amp > amp_ * amp_ * going_) {
       left_ = seconds(b.speed); going_ = 1.f; amp_ = amp; speed_ = b.speed;
-      fade_ = std::exp(-1.f / (fs_ * kFade * std::clamp(b.speed * b.soft / kAtSpeed, 0.03f, 1.3f)));
+      const float fall = -1.f / (fs_ * kFade * std::clamp(b.speed * b.soft / kAtSpeed, 0.15f, 1.5f));
+      fade_ = std::exp(fall);
+      last_ = std::exp(fall / kSlow);
       begin(b.speed, left_, amp);
     }
   }
@@ -93,11 +97,11 @@ void Crash::next(const Blow& b) {
   if (going_ > 0.f) {
     if (left_ > 0.f) left_ -= dt;
     else {
-      going_ *= fade_;
+      going_ *= going_ > kLast ? fade_ : last_;
       // what is left hanging gives way part by part, slower and slower
       if (unit() < kGiving * std::sqrt(going_) * dt) {
         const float u = unit();
-        begin(speed_ * (0.1f + 0.35f * u), 0.06f + 0.24f * unit(), amp_ * std::sqrt(going_) * (0.4f + 0.9f * unit()));
+        begin(speed_ * (0.1f + 0.35f * u), 0.04f + 0.12f * unit(), amp_ * std::sqrt(going_) * (0.4f + 0.9f * unit()));
       }
     }
     float busy = 0.3f * going_;  // how much of the metal is folding now
@@ -120,8 +124,10 @@ void Crash::next(const Blow& b) {
       g.at += dt;
       if (g.at >= g.len) g.at = -1.f;
     }
-    const float n = kRate * std::max(busy, 0.f) * dt;
-    if (n >= 1.f) click(amp_ * std::sqrt(n)); else if (unit() < n) click(amp_);
+    // (as it settles the buckles grow smaller as well as fewer: fewer alone was heard as crackles)
+    busy = std::max(busy, 0.f);
+    const float few = std::pow(busy, 0.3f), n = kRate * few * dt, size = amp_ * std::sqrt(busy / std::max(few, 1e-6f));
+    if (n >= 1.f) click(size * std::sqrt(n)); else if (unit() < n) click(size);
     if (going_ < 1e-4f) going_ = 0.f;
     quiet_ = 0.f;
   }
@@ -135,16 +141,16 @@ void Crash::next(const Blow& b) {
   const float df = force - f2_, dx = x - x2_;
   x2_ = x1_; x1_ = x;
   f2_ = f1_; f1_ = force;
-  float sum = 0.f;
+  float sum = 0.f, inside = 0.f;
   for (int m = 0; m < kModes; ++m) {
     const float y = b0_[m] * dx + push_[m] * df + a1_[m] * y1_[m] - a2_[m] * y2_[m];
     y2_[m] = y1_[m];
     y1_[m] = std::fabs(y) < 1e-12f ? 0.f : y;
     sum += y;
+    inside += in_[m] * y;
   }
   out_ = sum;
-  static const float in = 1.f - std::exp(-2.f * kPi * kInside / fs_);
-  cabin_ += in * (sum - cabin_);
+  cabin_ = inside;
 }
 
 }  // namespace es

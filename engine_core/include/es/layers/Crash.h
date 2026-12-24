@@ -13,9 +13,10 @@ namespace es {
 //    part by part, slower and slower, each with its own thud and groan.
 //  - The crumpling: thousands of small buckles a second wherever metal is folding, their energies by a power law,
 //    p(E) ~ E^-1.45 (crumpled sheets: 1.3 to 1.6, Houle and Sethna 1996; Cirio et al. 2016 make crumpling's sound this way).
-//  - The parts' shares and how long it goes on are fitted to one recorded crash (Sim et al. 2019, DESIGN §6.11).
-//  - Outside, near 51 % of its energy below 500 Hz, 30 % from there to 2 kHz, 19 % above (crash tests' recordings:
-//    Neale and Terpstra, Proc. Meet. Acoust. 1, 015001, 2007); inside, the body dulls the highs.
+//  - How long it goes on is fitted to ten crash tests recorded at the laboratory (IIHS, 40 mph, DESIGN §6.11): 10 dB
+//    down in 0.4 s, 18 in a second. Outside, 51 % of its energy lies below 500 Hz, 30 % from there to 2 kHz, 19 % above
+//    (crash tests' recordings: Neale and Terpstra, Proc. Meet. Acoust. 1, 015001, 2007). Inside, the panels push on a
+//    closed room: nine tenths lies below 500 Hz (one test recorded on board).
 //  - Its peak in the cabin is 145 dB for "a typical crash" (Rouhana's figure), taken as 30 mph into a
 //    wall (the speed: a prior), and grows with v: the energy with v², over a time that hardly changes.
 //  - Priors: the fold lengths, the body's tones and their loss, how many parts settle, how the time grows with the
@@ -46,11 +47,11 @@ class Crash : public Layer {
   };
   void begin(float speed, float len, float amp);
   float fs_, out_ = 0, cabin_ = 0;
-  float a1_[kModes], a2_[kModes], b0_[kModes], push_[kModes], y1_[kModes] = {}, y2_[kModes] = {};
+  float a1_[kModes], a2_[kModes], b0_[kModes], push_[kModes], in_[kModes], y1_[kModes] = {}, y2_[kModes] = {};
   Give give_[kGives];
   uint32_t seen_ = 0;
   bool started_ = false;
-  float left_ = 0, going_ = 0, amp_ = 0, speed_ = 0, fade_ = 0;  // s of the crush left, how much still gives (1 at the blow), its size and speed, the fall a sample
+  float left_ = 0, going_ = 0, amp_ = 0, speed_ = 0, fade_ = 0, last_ = 0;  // s of the crush left, how much still gives (1 at the blow), its size and speed, the fall a sample
   float f1_ = 0, f2_ = 0, x1_ = 0, x2_ = 0;  // the force and the clicks, a sample and two ago
   float scrape_ = 0, quiet_ = 1e9f;
   uint32_t rng_ = 0x3b9aca07u;
