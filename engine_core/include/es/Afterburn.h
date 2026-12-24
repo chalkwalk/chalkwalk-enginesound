@@ -10,7 +10,8 @@ struct ExhaustCharge {
   float fuel = 0;       // unburnt fuel, kg
   float air = 0;        // air still carrying its oxygen, kg
   float inert = 0;      // burned gas, kg
-  float T = 300;        // K, after blowdown to exhaust pressure
+  float T = 300;        // K, the mean of what leaves, as it reaches the port
+  float front = 0;      // K, the first of it to leave, the hottest (0: as the mean)
   bool flame = false;   // the burn was still going when the exhaust valve opened
 };
 

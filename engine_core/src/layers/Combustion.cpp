@@ -214,7 +214,13 @@ void Combustion::pre(const EngineState& s, Network& net) {
         const float mass = k.air + k.fuel + k.residual / (1.f - k.residual) * k.air;
         if (mass > 0.f) k.mass = mass;  // (none yet if started mid-stroke)
         const float Tevo = k.P * k.V / (k.mass * kR);
-        g.T = Tevo * std::pow(std::min(1.f, kAtm / std::max(k.P, 1.f)), (kGamma - 1.f) / kGamma);
+        // Gas keeps its enthalpy through the valve (the jet's speed is lost to heat in the port). The first out
+        // is as hot as the cylinder was. By the first law, blowing down at one volume from T1 to T2, with the
+        // share x of the charge left behind, and pushing that out at one pressure, the mean of it all is
+        // T1/γ + x·T2·(1 − 1/γ), where x·T2 = T1·(p2/p1).
+        const float pr = std::min(1.f, kAtm / std::max(k.P, 1.f));
+        g.front = Tevo;
+        g.T = Tevo * (1.f / kGamma + pr * (1.f - 1.f / kGamma));
         g.flame = k.fired && xb > 0.02f && xb < 0.98f;
         after_.emit(c, g);
         if (c == 0) {

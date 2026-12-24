@@ -103,6 +103,7 @@ void Afterburn::emit(int cyl, const ExhaustCharge& g) {
   Parcel& p = parcels_[slot];
   p = Parcel{};
   p.g = g;
+  p.g.front = std::max(g.front, g.T);
   p.cyl = std::min(std::max(cyl, 0), ncyl_ - 1);
   p.alive = true;
 }
@@ -164,7 +165,9 @@ void Afterburn::tick(float dt) {
     const float Nu = std::max(3.66f, 0.023f * std::pow(Re, 0.8f) * 0.867f);
     const float h = Nu * k / d;
     const float tauH = rho * kCp * d / (4.f * h);
-    T += (wallAt(p.s) - T) * (1.f - std::exp(-dt / tauH));
+    const float toWall = 1.f - std::exp(-dt / tauH);
+    p.g.front += (wallAt(p.s) - p.g.front) * toWall;
+    T += (wallAt(p.s) - T) * toWall;
     p.g.T = T;
 
     // where the headers meet, a parcel mixes with the one before it
@@ -173,8 +176,9 @@ void Afterburn::tick(float dt) {
     if (!p.mixed && p.s >= sHead_) {
       p.mixed = justMixed = true;
       if (plugValid_) {
-        // ignition starts where the two meet, on the hotter side, while they mix
-        hotKick = kFlameLife / ignitionDelay(std::max(p.g.T, plug_.T));
+        // ignition starts where the two meet, on the hotter side, while they mix: this one's front, the first
+        // gas out of its cylinder, against the last of the one before
+        hotKick = kFlameLife / ignitionDelay(std::max(p.g.front, plug_.T));
         const float mp = total(p.g), mq = total(plug_);
         if (mq > 0.f) {
           const float r = mp / mq;
