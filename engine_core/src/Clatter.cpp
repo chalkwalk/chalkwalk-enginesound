@@ -39,7 +39,8 @@ Clatter::Ring Clatter::ring(const Landing& l) {
     // the mean of the squared speed over the plate: a quarter of the corner's, and half for a sine; W = rho c S sigma of it
     r.pa[i] = std::sqrt(2.f) * kRhoC * corner * share * pulse(hz[i]) * std::sqrt(2.f * a * b * sigma / (16.f * kPi));
     // it dies by the material's loss and by what it gives away; on soft ground, lying in it, ten times as fast (a prior)
-    r.decay[i] = kPi * hz[i] * loss * (l.soft ? 10.f : 1.f);
+    // (what it gives away: rho c sigma from each face, against its weight per m2, about 1,000 h in plastic and 200 h in a sandwich)
+    r.decay[i] = kPi * hz[i] * loss * (l.soft ? 10.f : 1.f) + kRhoC * sigma / ((wing ? 200.f : 1000.f) * h);
   }
   return r;
 }

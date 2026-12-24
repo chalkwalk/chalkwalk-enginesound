@@ -45,6 +45,22 @@ TEST_CASE("a landed piece rings as the plate it is") {
   CHECK(joules < 0.05 * blow);
 }
 
+TEST_CASE("a landed wing gives away less sound than the blow holds, and soon stops") {
+  Landing l; l.x = 3; l.length = 1.4f; l.width = 0.35f; l.thick = 0.03f; l.speed = 4.f;
+  const Clatter::Ring w = Clatter::ring(l);
+  double joules = 0;
+  float slow = 1e9f;
+  for (int i = 0; i < Clatter::kTones; ++i) {
+    if (w.pa[i] <= 0.f) continue;
+    joules += w.pa[i] * w.pa[i] / 2 / 415. * 6.2832 / (2. * w.decay[i]);
+    slow = std::min(slow, w.decay[i]);
+  }
+  const double blow = 0.5 * (1.4 * 0.35 * 0.03 * 200.) / 7. * 16.;
+  MESSAGE("a wing: " << 100 * joules / blow << " % of the blow is sound; the slowest tone falls 60 dB in " << 6.9 / slow << " s");
+  CHECK(joules < 0.5 * blow);
+  CHECK(6.9f / slow < 3.f);
+}
+
 TEST_CASE("landings are heard where they are, once, and die away") {
   const Heard h = hear(shard(0, 6, 4)), far = hear(shard(0, 24, 4)), slow = hear(shard(0, 6, 1)), right = hear(shard(0, -6, 4));
   CHECK(h.first == doctest::Approx(6.f / 343.f * 48000.f).epsilon(0.05));  // the air's delay
