@@ -4,6 +4,7 @@
 // each half-order's strength and phase, the noise that is left in bands, and how that noise swells through the
 // cycle; all taken from the full model (render/DirectFit.h), so from the engine's specification. The voice
 // builds one cycle of sound from it a hundred times a second and plays it at the crank's speed.
+#include "es/Clatter.h"
 #include "es/Handoff.h"
 #include "es/Vehicle.h"
 #include "es/layers/Crash.h"
@@ -82,7 +83,10 @@ struct OtherCar {
   Blow blow;
 };
 constexpr int kMaxOthers = 8;
-struct OtherCarsState { OtherCar car[kMaxOthers]; };
+struct OtherCarsState {
+  OtherCar car[kMaxOthers];
+  Landings landings;  // of pieces of any car, this one's too
+};
 
 // The other cars in a race: each a DirectVoice behind a length of air. Its sound falls as 1/r, takes r/c to arrive (so its
 // pitch rises coming and falls going), loses its highs to the air, and reaches two ears.
@@ -113,6 +117,7 @@ class OtherCars {
   TripleBuffer<OtherCarsState> in_;
   OtherCarsState st_;
   std::vector<float> dry_;
+  Clatter clatter_;
   unsigned w_ = 0;
 };
 

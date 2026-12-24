@@ -16,7 +16,7 @@ namespace es {
 //    wall (the speed: a prior), and grows with v: the energy with v², over a time that hardly changes.
 //  - Priors: the panels' tones and how fast they die (their loss with trim on), the clicks' number, as loud at
 //    1 m outside as in the cabin, a scrape 30 dB under a blow at the same speed.
-// Not in: glass, the pieces' own fall.
+// Not in: glass. (The pieces' own fall: Clatter.h.)
 class Crash : public Layer {
  public:
   explicit Crash(float fs);

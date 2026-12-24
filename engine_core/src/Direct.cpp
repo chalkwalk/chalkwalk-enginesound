@@ -215,7 +215,7 @@ void DirectVoice::process(float* out, int n) {
 
 // ---- the other cars
 
-OtherCars::OtherCars(float fs) : fs_(fs) {
+OtherCars::OtherCars(float fs) : fs_(fs), clatter_(fs) {
   headK_ = std::tan(kC / kHead / fs);  // the head's corner, as Listener has it
   headA1_ = (headK_ - 1.f) / (headK_ + 1.f);
   path_.reserve(kMaxOthers);
@@ -297,6 +297,7 @@ void OtherCars::process(float* L, float* R, int n) {
     }
     w_ = (w_ + unsigned(len)) & (kLine - 1);
   }
+  clatter_.process(st_.landings, L, R, n);
 }
 
 }  // namespace es
