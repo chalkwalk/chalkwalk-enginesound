@@ -1,0 +1,174 @@
+// The cheap engine sound (es/Direct.h) against the full model it is taken from, and the other cars' way to the ear.
+#include "DirectFit.h"
+#include "es/Direct.h"
+#include "es/Fft.h"
+#include "es/PresetIO.h"
+#include "es/Synth.h"
+#include "es/layers/Rolling.h"
+#include <cmath>
+#include <cstdio>
+#include <doctest/doctest.h>
+#include <filesystem>
+#include <fstream>
+#include <new>
+#include <sstream>
+
+using namespace es;
+
+namespace {
+std::string slurp(const std::string& p) {
+  std::ifstream f(p, std::ios::binary);
+  std::stringstream s; s << f.rdbuf();
+  return s.str();
+}
+CarConfig preset(const char* name) {
+  auto c = parseConfig(slurp(std::string(ES_SOURCE_DIR) + "/presets/" + name + ".json"), nullptr);
+  REQUIRE(c);
+  return *c;
+}
+std::shared_ptr<const DirectTable> table(const char* name) {
+  auto t = DirectTable::read(std::string(ES_SOURCE_DIR) + "/presets/direct/" + name + ".esd");
+  REQUIRE_MESSAGE(t, name);
+  return t;
+}
+double db(const std::vector<float>& x, size_t from = 0) {
+  double e = 0;
+  for (size_t i = from; i < x.size(); ++i) e += double(x[i]) * x[i];
+  return 10. * std::log10(e / double(x.size() - from) + 1e-30) + 94.;
+}
+// thirds of an octave, dB
+std::array<double, kDirectBands> thirds(const std::vector<float>& x) {
+  constexpr size_t N = 8192;
+  std::vector<double> p(N / 2, 0.);
+  std::vector<float> re(N), im(N);
+  int frames = 0;
+  for (size_t a = 0; a + N <= x.size(); a += N / 2, ++frames) {
+    for (size_t i = 0; i < N; ++i) { re[i] = x[a + i] * float(0.5 - 0.5 * std::cos(2. * M_PI * double(i) / N)); im[i] = 0.f; }
+    fft(re.data(), im.data(), N);
+    for (size_t k = 0; k < N / 2; ++k) p[k] += double(re[k]) * re[k] + double(im[k]) * im[k];
+  }
+  std::array<double, kDirectBands> out{};
+  for (int b = 0; b < kDirectBands; ++b) {
+    double e = 1e-30;
+    for (size_t k = 1; k < N / 2; ++k) {
+      const double f = double(k) * 48000. / N;
+      if (f >= directBandHz(b) * 0.8909 && f < directBandHz(b) * 1.1225) e += p[k];
+    }
+    out[size_t(b)] = 10. * std::log10(e / frames);
+  }
+  return out;
+}
+std::vector<float> voice(const DirectTable& t, float rpm, float load, float seconds) {
+  DirectVoice v(48000.f);
+  v.setTable(&t);
+  v.set(rpm, load, load < 0.02f, true);
+  std::vector<float> x(size_t(48000.f * seconds) + 24000u);
+  v.process(x.data(), int(x.size()));
+  x.erase(x.begin(), x.begin() + 24000);
+  return x;
+}
+}  // namespace
+
+TEST_CASE("direct_every_preset_has_its_table") {
+  int n = 0;
+  for (const auto& e : std::filesystem::directory_iterator(std::string(ES_SOURCE_DIR) + "/presets")) {
+    if (e.path().extension() != ".json") continue;
+    ++n;
+    const auto t = table(e.path().stem().string().c_str());
+    CHECK_MESSAGE(t->source == directSource(slurp(e.path().string())),
+                  e.path().stem().string() << ": the preset has changed; run es-render --preset P.json --direct presets/direct/P.esd");
+    for (const DirectNode& k : t->node)
+      for (const auto& c : k.order) REQUIRE(std::isfinite(std::norm(c)));
+  }
+  CHECK(n >= 12);
+}
+
+TEST_CASE("direct_sounds_as_the_full_model_does") {
+  // speeds and loads between the table's own; the light load is where the flow through the valve turns round
+  struct { const char* car; float rpm, load; } at[] = {{"i4_na", 3100.f, 0.9f}, {"v8_crossplane", 2300.f, 0.9f}, {"flat4_turbo_unequal", 4420.f, 0.35f}, {"v8_crossplane", 4300.f, 0.f}};
+  for (const auto& a : at) {
+    const std::vector<float> full = render::steadyFull(preset(a.car), a.rpm, a.load, 1.5f), cheap = voice(*table(a.car), a.rpm, a.load, 1.5f);
+    INFO(a.car << " " << a.rpm << " rpm, load " << a.load << ": full " << db(full) << " dB, cheap " << db(cheap));
+    CHECK(std::fabs(db(full) - db(cheap)) < 3.);
+    const auto f = thirds(full), c = thirds(cheap);
+    double top = -1e9, sum = 0;
+    int n = 0;
+    for (double v : f) top = std::max(top, v);
+    for (int b = 0; b < kDirectBands; ++b)
+      if (f[size_t(b)] > top - 40.) { const double d = f[size_t(b)] - c[size_t(b)]; sum += d * d; ++n; }
+    INFO("thirds of an octave: rms difference " << std::sqrt(sum / n) << " dB");
+    CHECK(std::sqrt(sum / n) < 4.);
+  }
+}
+
+TEST_CASE("direct_voice_follows_the_crank_and_stops_with_it") {
+  const auto t = table("i6");
+  // its strongest order's pitch is the firing rate's: three a turn
+  const std::vector<float> x = voice(*t, 4000.f, 1.f, 1.f);
+  double best = 0, at = 0;
+  for (double f = 150.; f < 250.; f += 0.5) {
+    std::complex<double> s{0, 0};
+    for (size_t i = 0; i < x.size(); ++i) s += double(x[i]) * std::polar(1., -2. * M_PI * f * double(i) / 48000.);
+    if (std::norm(s) > best) { best = std::norm(s); at = f; }
+  }
+  CHECK(at == doctest::Approx(200.).epsilon(0.01));
+  DirectVoice v(48000.f);
+  v.setTable(t.get());
+  v.set(4000.f, 1.f, false, true);
+  std::vector<float> a(24000), b(48000);
+  v.process(a.data(), int(a.size()));
+  v.set(0.f, 0.f, false, false);
+  v.process(b.data(), int(b.size()));
+  CHECK(db(b, 40000) < db(a, 8000) - 60.);
+}
+
+TEST_CASE("another_car_passes") {
+  // 40 m/s past a listener 5 m off the road: higher coming than going by (c + v) / (c - v), louder nearer, and from
+  // the left ear to the right as it goes from left to right
+  OtherCars o(48000.f);
+  auto table6 = table("i6");
+  o.setTable(0, table6);
+  const float v = 40.f, rpm = 6000.f;
+  std::vector<float> L, R, l(256), r(256);
+  for (int k = 0; k * 256 < 48000 * 6; ++k) {
+    const float t = float(k) * 256.f / 48000.f;
+    OtherCarsState s;
+    s.car[0] = OtherCar{};
+    s.car[0].x = 5.f; s.car[0].y = 120.f - v * t; s.car[0].rpm = rpm; s.car[0].load = 1.f; s.car[0].running = s.car[0].on = true;
+    o.write(s);
+    o.process(l.data(), r.data(), 256);
+    L.insert(L.end(), l.begin(), l.end());
+    R.insert(R.end(), r.begin(), r.end());
+  }
+  auto pitch = [&](float from) {
+    double best = 0, at = 0;
+    for (double f = 240.; f < 370.; f += 0.5) {
+      std::complex<double> s{0, 0};
+      for (size_t i = 0; i < 24000; ++i) s += double(L[size_t(from * 48000.f) + i] + R[size_t(from * 48000.f) + i]) * std::polar(1., -2. * M_PI * f * double(i) / 48000.);
+      if (std::norm(s) > best) { best = std::norm(s); at = f; }
+    }
+    return at;
+  };
+  auto level = [&](const std::vector<float>& x, float from) { return db(std::vector<float>(x.begin() + long(from * 48000.f), x.begin() + long((from + 0.3f) * 48000.f))); };
+  CHECK(pitch(1.f) == doctest::Approx(300. * 343. / (343. - 40.)).epsilon(0.015));
+  CHECK(pitch(5.f) == doctest::Approx(300. * 343. / (343. + 40.)).epsilon(0.015));
+  CHECK(level(L, 2.95f) > level(L, 1.f) + 15.);
+  CHECK(level(L, 2.0f) > level(R, 2.0f) + 1.);
+  CHECK(level(R, 4.5f) > level(L, 4.5f) + 1.);
+  // no step anywhere, for all that the game speaks to it only now and then
+  for (float x : L) REQUIRE(std::isfinite(x));
+}
+
+TEST_CASE("another_cars_tyres_are_heard_at_the_rolling_layers_level") {
+  // an engine that is off: the tyres alone. A level sum of the sourced octaves, 8 dB under the power at 1 m
+  const auto t = table("i4_na");
+  DirectVoice v(48000.f);
+  v.setTable(t.get());
+  v.set(0.f, 0.f, false, false);
+  v.setRoad(30.f, 0);
+  std::vector<float> x(96000);
+  v.process(x.data(), int(x.size()));
+  double want = 0;
+  for (int b = 0; b < Rolling::kBands; ++b) want += std::pow(10., (Rolling::powerDb(b, 30.f) - 8.) / 10.);
+  CHECK(db(x, 24000) == doctest::Approx(10. * std::log10(want)).epsilon(0.015));
+}

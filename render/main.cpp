@@ -1,4 +1,5 @@
 // es-render: run a scripted drive through engine_core, write WAV/CSV/CPU report.
+#include "DirectFit.h"
 #include "Render.h"
 #include "es/PresetIO.h"
 #include "es/Synth.h"
@@ -16,7 +17,7 @@ static bool slurp(const char* path, std::string& out) {
 }
 
 int main(int argc, char** argv) {
-  const char *preset = nullptr, *drivePath = nullptr, *out = nullptr, *csvPath = nullptr, *curvePath = nullptr;
+  const char *preset = nullptr, *drivePath = nullptr, *out = nullptr, *csvPath = nullptr, *curvePath = nullptr, *direct = nullptr;
   bool cpu = false;
   es::render::Options opt;
   for (int i = 1; i < argc; ++i) {
@@ -24,6 +25,7 @@ int main(int argc, char** argv) {
     if (arg("--preset")) preset = argv[++i];
     else if (arg("--drive")) drivePath = argv[++i];
     else if (arg("--out")) out = argv[++i];
+    else if (arg("--direct")) direct = argv[++i];
     else if (arg("--csv")) csvPath = argv[++i];
     else if (arg("--forced-rpm-curve")) curvePath = argv[++i];
     else if (arg("--gain")) opt.masterGain = float(std::atof(argv[++i]));
@@ -38,15 +40,22 @@ int main(int argc, char** argv) {
       std::fprintf(stderr,
                    "usage: es-render --preset P.json (--drive D.json | --forced-rpm-curve C.csv) [--out out.wav]\n"
                    "                 [--csv state.csv] [--cpu] [--solo LAYER] [--gain G] [--oversample N]\n"
-                   "                 [--listener rear|bay]\n");
+                   "                 [--listener rear|bay]\n"
+                   "       es-render --preset P.json --direct OUT.esd   (its cheap sound, es/Direct.h; about 15 s)\n");
       return 2;
     }
   }
-  if (!preset || (!drivePath && !curvePath)) { std::fprintf(stderr, "need --preset and --drive or --forced-rpm-curve\n"); return 2; }
+  if (!preset || (!drivePath && !curvePath && !direct)) { std::fprintf(stderr, "need --preset and --drive or --forced-rpm-curve\n"); return 2; }
   std::string text, err;
   if (!slurp(preset, text)) { std::fprintf(stderr, "cannot read %s\n", preset); return 1; }
   auto cfg = es::parseConfig(text, &err);
   if (!cfg) { std::fprintf(stderr, "%s: %s\n", preset, err.c_str()); return 1; }
+  if (direct) {
+    es::DirectTable t = es::render::fitDirect(*cfg);
+    t.source = es::directSource(text);
+    if (!t.save(direct)) { std::fprintf(stderr, "cannot write %s\n", direct); return 1; }
+    return 0;
+  }
   es::render::Drive drive;
   es::render::ForcedCurve curve;
   if (drivePath) {

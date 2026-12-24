@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 #include "TestConfigs.h"
+#include "es/Direct.h"
 #include "es/Synth.h"
 #include <algorithm>
 #include <atomic>
@@ -61,6 +62,30 @@ TEST_CASE("spec_swap_is_click_free") {
   float before = maxStep(hist, hist.size() - size_t(0.1f * FS), hist.size());
   float during = maxStep(fade, 0, fade.size());
   CHECK(during <= 1.5f * before);
+}
+
+TEST_CASE("no_alloc_with_the_other_cars") {
+  OtherCars others(FS);
+  auto tab = DirectTable::read(std::string(ES_SOURCE_DIR) + "/presets/direct/i6.esd");
+  REQUIRE(tab);
+  Synth s(FS);
+  s.setOthers(&others);
+  s.requestConfig(test::config(test::i4(), test::exhaustI4())); s.pollConfig();
+  OtherCarsState st;
+  for (int i = 0; i < kMaxOthers; ++i) {
+    others.setTable(i, tab);
+    OtherCar& c = st.car[i];
+    c.x = 4.f + 6.f * float(i); c.y = 2.f; c.rpm = 3000.f + 400.f * float(i); c.load = 0.8f; c.speed = 30.f; c.running = c.on = true;
+  }
+  std::vector<float> L(256), R(256);
+  s.process(L.data(), R.data(), 256);
+  const long before = gAllocs.load();
+  for (int i = 0; i < 300; ++i) {
+    for (auto& c : st.car) { c.x += 0.1f; c.on = (i / 60) % 2 == 0; }
+    others.write(st);
+    s.process(L.data(), R.data(), 256);
+  }
+  CHECK(gAllocs.load() == before);
 }
 
 TEST_CASE("no_alloc_in_process") {

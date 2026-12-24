@@ -27,6 +27,8 @@ struct LayerControl { bool muted = false, solo = false; float level = 1.f; };
 // Top level. Controls, layer switches and meters cross threads lock-free.
 // A new config is built off the audio thread (pollConfig) and swapped in with
 // a 50 ms crossfade; the old instance is freed off the audio thread too.
+class OtherCars;
+
 class Synth {
  public:
   explicit Synth(float fs, int oversample = 2);
@@ -42,6 +44,10 @@ class Synth {
   // how stiffly the engine and the suspension are held to the body, 1 a road car's (Structure::setCar)
   void setMounts(float engine, float suspension) { mounts_.store(engine); bushes_.store(suspension); }
   void setLayer(int i, const LayerControl& c);
+  // the rest of a race, heard with this car (es/Direct.h); set before audio starts, and outlives this
+  void setOthers(OtherCars* o) { others_ = o; }
+  // how long the exhaust's heat takes to follow the load, s (3 in a car; a measuring bench doesn't wait)
+  void setHeatLag(float s) { heatLag_.store(s); }
   void setMasterGain(float g) { masterGain_.store(g); }
   void process(float* L, float* R, int n);               // RT thread
   bool readMeters(Meters& m) { return meters_.read(m); }
@@ -61,6 +67,7 @@ class Synth {
   std::atomic<int> listener_{0};
   std::atomic<float> ear_[3] = {-0.40f, 0.36f, 1.10f};
   std::atomic<float> masterGain_{0.3f};
+  std::atomic<float> heatLag_{3.f};
   std::atomic<bool> closed_{false};
   std::atomic<float> mounts_{1.f}, bushes_{1.f};
   LayerControl layerCtl_[kMaxLayers];
@@ -73,6 +80,8 @@ class Synth {
   int fadePos_ = 0, fadeLen_;
   Controls ctl_;
   std::vector<float> scratchL_, scratchR_;
+  OtherCars* others_ = nullptr;
+  std::vector<float> othersL_, othersR_;
 };
 
 }  // namespace es

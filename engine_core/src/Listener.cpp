@@ -136,8 +136,8 @@ void Listener::layout() {
   }
 }
 
-void Listener::process(const float* src, float& L, float& R) {
-  float out[2] = {0.f, 0.f}, mono = 0.f;
+void Listener::process(const float* src, float& L, float& R, float addL, float addR) {
+  float out[2] = {addL, addR}, mono = 0.5f * (addL + addR);
   for (size_t i = 0; i < paths_.size(); ++i) {
     lines_[i][w_] = src[i];
     Path& p = paths_[i];

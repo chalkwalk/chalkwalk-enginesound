@@ -27,7 +27,8 @@ class Listener {
   void setClosed(bool c) { if (c != closed_) { closed_ = c; layout(); } }
   int sourceCount() const { return int(taps_.size()); }
   // src: one pressure at 1 m per source, in the order above
-  void process(const float* src, float& L, float& R);
+  // addL, addR: more sound already at the two ears, outside any body (the other cars)
+  void process(const float* src, float& L, float& R, float addL = 0.f, float addR = 0.f);
 
  private:
   struct Ear { int delay = 0; float b0 = 1, b1 = 0, x = 0, y = 0; };

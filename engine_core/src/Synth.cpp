@@ -1,4 +1,5 @@
 #include "es/Synth.h"
+#include "es/Direct.h"
 #include "es/ExhaustHeat.h"
 #include "es/layers/Block.h"
 #include "es/layers/Combustion.h"
@@ -38,6 +39,8 @@ constexpr int kMaxBlock = 4096;
 Synth::Synth(float fs, int oversample) : fs_(fs), os_(oversample), fadeLen_(int(0.05f * fs)) {
   scratchL_.assign(kMaxBlock, 0.f);
   scratchR_.assign(kMaxBlock, 0.f);
+  othersL_.assign(kMaxBlock, 0.f);
+  othersR_.assign(kMaxBlock, 0.f);
 }
 
 Synth::~Synth() {
@@ -147,7 +150,7 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
   {
     const auto& s = I.vehicle->state();
     const float target = !s.running ? 300.f : s.fuelCut ? kFuelCutExhaustK : exhaustGasK(s.rpm, s.load);
-    const float k = float(n) / fs_ / 3.f;
+    const float k = float(n) / fs_ / heatLag_.load();
     I.headerK += (target - I.headerK) * std::min(k, 1.f);
     I.tailK = 300.f + 0.45f * (I.headerK - 300.f);
     I.net->setGasTemperature(I.headerK, I.tailK);
@@ -180,7 +183,7 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
       for (int p = 0; p < ly.pointCount(); ++p) I.src[si++] = gp * ly.pointOut(p);
     }
     float l, r;
-    I.listener->process(I.src.data(), l, r);
+    I.listener->process(I.src.data(), l, r, othersL_[size_t(i)], othersR_[size_t(i)]);
     const float body = seat * I.structure->atEar();  // through the seat and floor, past the listener's air
     L[i] = l + body;
     R[i] = r + body;
@@ -210,6 +213,7 @@ void Synth::process(float* L, float* R, int n) {
   }
   for (int off = 0; off < n; off += kMaxBlock) {
     const int len = std::min(kMaxBlock, n - off);
+    if (others_) others_->process(othersL_.data(), othersR_.data(), len);
     runInstance(*current_, L + off, R + off, len, ctl_, m);
     if (fading_) {
       Meters dummy;

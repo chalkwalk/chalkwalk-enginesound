@@ -1,0 +1,109 @@
+#pragma once
+// The cheap sound of a whole engine (G6; DESIGN §6.10): no pipes, no waves. At a steady speed and load the full
+// model repeats itself every engine cycle, but for its noise. So a table holds, over a grid of speeds and loads,
+// each half-order's strength and phase, the noise that is left in bands, and how that noise swells through the
+// cycle; all taken from the full model (render/DirectFit.h), so from the engine's specification. The voice
+// builds one cycle of sound from it a hundred times a second and plays it at the crank's speed.
+#include "es/Handoff.h"
+#include <array>
+#include <atomic>
+#include <complex>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace es {
+
+constexpr int kDirectBands = 28;  // thirds of an octave from 31.5 Hz to 16 kHz
+constexpr int kDirectGate = 32;   // parts of a cycle
+inline float directBandHz(int b) { return 1000.f * std::pow(2.f, float(b - 15) / 3.f); }
+
+struct DirectNode {
+  std::vector<std::complex<float>> order;   // half-orders 1, 2, ...: pressure at 1 m, Pa (peak)
+  std::array<float, kDirectBands> noise{};  // Pa rms in each band
+  std::array<float, kDirectGate> gate{};    // the noise's strength through the cycle, mean square 1
+  float wander = 0, wanderKeep = 0;         // how far the crank runs ahead and behind, rms, cycles; and the share left a cycle later
+};
+
+// tells one preset file's text from another, so that a table made from an older one shows (FNV-1a)
+inline uint32_t directSource(const std::string& text) {
+  uint32_t h = 2166136261u;
+  for (unsigned char c : text) h = (h ^ c) * 16777619u;
+  return h;
+}
+
+struct DirectTable {
+  uint32_t source = 0;
+  std::vector<float> rpm, load;   // load[0] = 0: the closed throttle, fuel cut
+  std::vector<DirectNode> node;   // [load * rpm.size() + rpm]
+  const DirectNode& at(size_t l, size_t r) const { return node[l * rpm.size() + r]; }
+  bool save(const std::string& path) const;
+  static std::shared_ptr<const DirectTable> read(const std::string& path);  // null if missing or broken
+};
+
+// One engine. Not thread-safe; process() neither allocates nor locks.
+class DirectVoice {
+ public:
+  explicit DirectVoice(float fs, uint32_t seed = 1);
+  void setTable(const DirectTable* t) { table_ = t; }  // (kept alive by the caller)
+  void set(float rpm, float load, bool fuelCut, bool running) { rpm_ = rpm; load_ = load; cut_ = fuelCut; run_ = running; }
+  // the tyres' roar at this road speed and surface (layers/Rolling.h has the levels and their source); 0: none
+  void setRoad(float speedMs, int surface) { speed_ = speedMs; surface_ = surface; }
+  void process(float* out, int n);  // pressure at 1 m, written
+ private:
+  static constexpr int kCycle = 2048, kHop = 512;
+  void build();
+  const DirectTable* table_ = nullptr;
+  float fs_, speed_ = 0, rpm_ = 0, load_ = 0, cutMix_ = 0, level_ = 0;
+  int surface_ = 0;
+  bool cut_ = false, run_ = false;
+  double phase_ = 0;  // of a cycle
+  int left_ = 0;
+  uint32_t rng_;
+  std::vector<float> cycle_[2], noise_[2], road_[2], window_, re_, im_;
+  std::array<float, kDirectGate> gate_[2] = {};
+  int now_ = 0;
+  float inc_ = 0, incTo_ = 0, wander_ = 0, slip_[2] = {};
+  float gauss();
+};
+
+// Another car as the listener hears it, from the game each frame. x, y, z: from the listener, m, ahead, left, up.
+struct OtherCar {
+  float x = 0, y = 0, z = 0;
+  float rpm = 0, load = 0, speed = 0;  // speed: m/s over the road
+  int surface = 0;                     // under its wheels (TyreContact::surface); -1: off the ground
+  bool fuelCut = false, running = false, on = false;
+};
+constexpr int kMaxOthers = 8;
+struct OtherCarsState { OtherCar car[kMaxOthers]; };
+
+// The other cars in a race: each a DirectVoice behind a length of air. Its sound falls as 1/r, takes r/c to arrive (so its
+// pitch rises coming and falls going), loses its highs to the air, and reaches two ears.
+class OtherCars {
+ public:
+  explicit OtherCars(float fs);
+  void setTable(int i, std::shared_ptr<const DirectTable>);  // any one non-RT thread; a table stays until this object goes
+  void write(const OtherCarsState& s) { in_.write(s); }      // the same thread
+  void process(float* L, float* R, int n);                   // RT thread; writes
+ private:
+  struct Path {
+    DirectVoice voice;
+    std::vector<float> line;
+    float to[3] = {}, mid[3] = {}, at[3] = {};  // smoothed twice, so that a frame's step isn't heard
+    float fade = 0, air = 0, b0[2] = {1, 1}, b1[2] = {}, x[2] = {}, y[2] = {}, lp[2] = {};
+    double delay[2] = {}, delayTo[2] = {};
+    float gain = 0, gainTo = 0;
+    bool on = false, fresh = true;
+    Path(float fs, uint32_t seed) : voice(fs, seed) {}
+  };
+  float fs_, headA1_, headK_;
+  std::vector<Path> path_;
+  std::atomic<const DirectTable*> table_[kMaxOthers] = {};
+  std::vector<std::shared_ptr<const DirectTable>> kept_;
+  TripleBuffer<OtherCarsState> in_;
+  OtherCarsState st_;
+  std::vector<float> dry_;
+  unsigned w_ = 0;
+};
+
+}  // namespace es
