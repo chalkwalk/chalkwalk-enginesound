@@ -84,6 +84,7 @@ const EngineState& Vehicle::step() {
     for (int i = 0; i < 4; ++i) s_.tyres[i] = ctl_.tyres[i];
     for (int i = 0; i < 2; ++i) { s_.motorOn[i] = ctl_.motorOn[i]; s_.motorTurns[i] = ctl_.motorTurns[i]; }
     s_.airSpeedMs = ctl_.airSpeedMs;
+    s_.blow = ctl_.blow;
     s_.dragArea = ctl_.dragArea;
     s_.inputShaftOmega = s_.omega;
   } else {

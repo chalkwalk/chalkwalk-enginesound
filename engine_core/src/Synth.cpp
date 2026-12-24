@@ -3,6 +3,7 @@
 #include "es/ExhaustHeat.h"
 #include "es/layers/Block.h"
 #include "es/layers/Combustion.h"
+#include "es/layers/Crash.h"
 #include "es/layers/Intake.h"
 #include "es/layers/Turbo.h"
 #include "es/layers/Motor.h"
@@ -20,6 +21,7 @@ struct Synth::Instance {
   std::shared_ptr<const CarConfig> cfg;
   std::unique_ptr<Vehicle> vehicle;
   Structure* structure = nullptr;  // heard past the listener
+  Crash* crash = nullptr;          // likewise, in the cabin
   const Combustion* comb = nullptr;  // its crank torque turns the vehicle's crank
   std::unique_ptr<Network> net;
   std::vector<std::unique_ptr<Layer>> layers;
@@ -62,6 +64,7 @@ const char* Synth::layerName(int i) {
     case 6: return "wind";
     case 7: return "rolling";
     case 8: return "structure";
+    case 9: return "crash";
     default: return "?";
   }
 }
@@ -112,6 +115,9 @@ void Synth::pollConfig() {
   auto structure = std::make_unique<Structure>(cfg->engine, fs_, cfg->engine.motor.fitted ? nullptr : combPtr);  // 8: reads the engine's forces
   inst->structure = structure.get();
   inst->layers.push_back(std::move(structure));
+  auto crash = std::make_unique<Crash>(fs_);  // 9: silent without an outside physics
+  inst->crash = crash.get();
+  inst->layers.push_back(std::move(crash));
   inst->firstLayer = cfg->engine.motor.fitted ? 4 : 0;  // (an electric car has no engine to run)
   std::vector<RadiatorTap> points;
   for (auto& ly : inst->layers)
@@ -185,7 +191,7 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
     }
     float l, r;
     I.listener->process(I.src.data(), l, r, othersL_[size_t(i)], othersR_[size_t(i)]);
-    const float body = seat * I.structure->atEar();  // through the seat and floor, past the listener's air
+    const float body = seat * (I.structure->atEar() + I.crash->atEar());  // through the seat and floor, past the listener's air
     L[i] = l + body;
     R[i] = r + body;
   }

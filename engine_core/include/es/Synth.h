@@ -11,7 +11,7 @@
 
 namespace es {
 
-constexpr int kMaxLayers = 9;
+constexpr int kMaxLayers = 10;
 
 struct Meters {
   EngineState state;

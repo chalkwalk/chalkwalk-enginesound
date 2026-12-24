@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include "es/EngineCore.h"
 #include "es/TurboModel.h"
 #include "es/EngineSpec.h"
@@ -24,6 +25,14 @@ struct TyreContact {
   float ridgeHeight = 0, ridgePitch = 1;  // m: a kerb's ridges, trough to crest and crest to crest; 0 none
 };
 
+// Blows to the body, from the same: count goes up with each, the rest is the last one's.
+struct Blow {
+  uint32_t count = 0;
+  float speed = 0;   // m/s, closing, along the blow
+  float soft = 1;    // how hard what it hit is: 1 a wall, 0.35 a tyre wall
+  float scrape = 0;  // m/s, sliding along a wall now
+};
+
 struct Controls {
   float throttle = 0, brake = 0, clutch = 1;  // clutch 1 = engaged (pedal up)
   int gear = 0;                               // 0 = neutral
@@ -41,6 +50,7 @@ struct Controls {
   bool motorOn[2] = {true, true}, motorTurns[2] = {true, true};
   TyreContact tyres[4];  // FL, FR, RL, RR (external mode only)
   float airSpeedMs = 0, dragArea = 0;  // the air past the car, and its CdA in m² (external mode only)
+  Blow blow;                           // (external mode only)
 };
 
 // Per-sample snapshot of the engine, read by every sound layer.
@@ -64,6 +74,7 @@ struct EngineState {
   TyreContact tyres[4];
   bool motorOn[2] = {true, true}, motorTurns[2] = {true, true};
   float airSpeedMs = 0, dragArea = 0;  // likewise
+  Blow blow;
 };
 
 class Vehicle {
