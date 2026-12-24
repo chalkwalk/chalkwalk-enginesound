@@ -67,6 +67,8 @@ class Synth {
   std::atomic<int> listener_{0};
   std::atomic<float> ear_[3] = {-0.40f, 0.36f, 1.10f};
   std::atomic<float> masterGain_{0.3f};
+  static constexpr float kLimit = 1.2f;  // before the soft clip, which turns it into 0.83
+  float limit_ = 1.f, limitBack_ = 0.f;
   std::atomic<float> heatLag_{3.f};
   std::atomic<bool> closed_{false};
   std::atomic<float> mounts_{1.f}, bushes_{1.f};

@@ -20,6 +20,8 @@ struct TyreContact {
   float load = 0;        // N
   float rollSpeed = 0;   // m/s of the contact patch along the road
   int surface = 0;
+  float wet = 0;         // 0 dry .. 1 a standing film (sealed surfaces)
+  float ridgeHeight = 0, ridgePitch = 1;  // m: a kerb's ridges, trough to crest and crest to crest; 0 none
 };
 
 struct Controls {

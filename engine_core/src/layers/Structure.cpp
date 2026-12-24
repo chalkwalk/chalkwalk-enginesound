@@ -26,14 +26,20 @@ constexpr float kPerDecade = 13.f;
 // road, a track as A to B, loose gravel as D; grass as rough in the long waves, damped in the short.
 // Glued gravel is rough as the loose is, level in the long waves but unyielding under the tread.
 constexpr float kTarmac = -9.f;
+constexpr float kKerb = 1.f;  // 10 dB over the road beside them, from 125 to 800 Hz (Ridges.h's figures), besides their tones
 constexpr float kGravel[Structure::kBands] = {6.f, 6.f, 4.f, 2.f}, kGrass[Structure::kBands] = {4.f, 1.f, -8.f, -13.f},
                 kBonded[Structure::kBands] = {4.f, 6.f, 6.f, 5.f};
 constexpr int kEvery = 32;
 }  // namespace
 
 float Structure::roadDb(int b, float v, int surface) {
-  const float s = surface == 4 ? kBonded[b] : surface == 3 ? kGravel[b] : surface == 2 ? kGrass[b] : kTarmac;
+  const float s = surface == 4 ? kBonded[b] : surface == 3 ? kGravel[b] : surface == 2 ? kGrass[b] : surface == 1 && b >= 2 ? kKerb : kTarmac;
   return kRoad[b] + s + kPerDecade * std::log10(std::max(v, 0.1f) * 3.6f / 80.f);
+}
+
+float Structure::ridgeDb(float height) {
+  // 105 dB at 27 m/s in the middle of three saloons, from two wheels; and in the one driven at 9, 18 and 27 m/s much the same at each
+  return 102.f + 20.f * std::log10(std::max(height, 1e-6f) / Ridges::kMeasuredHeight);
 }
 
 void Structure::Mount::set(float hz, float fs) {
@@ -44,6 +50,7 @@ void Structure::Mount::set(float hz, float fs) {
 
 Structure::Structure(const EngineSpec&, float fs, const Combustion* src) : src_(src), fs_(fs) {
   setCar(1.f, 1.f, true);
+  for (int i = 0; i < 4; ++i) ridges_[i].turn = Ridges::start(i);
   hp_ = std::exp(-2.f * kPi * 30.f / fs_);
   lp_ = 1.f - std::exp(-2.f * kPi * 500.f / fs_);
   for (int b = 0; b < kBands; ++b) {
@@ -94,7 +101,18 @@ void Structure::pre(const EngineState& s, Network&) {
       g_[b] += 0.05f * (unit_[b] * 2e-5f * std::sqrt(e) - g_[b]);  // ~13 ms
     }
   }
+  if (tick_ == 0)
+    for (int i = 0; i < 4; ++i) {
+      const TyreContact& t = s.tyres[i];
+      const bool on = t.load > 0.f && t.rollSpeed > 0.3f && t.ridgeHeight > 0.f;
+      tone_[i] += 0.05f * ((on ? 2e-5f * std::pow(10.f, ridgeDb(t.ridgeHeight) / 20.f) : 0.f) - tone_[i]);
+    }
   tick_ = (tick_ + 1) % kEvery;
+  for (int i = 0; i < 4; ++i)
+    if (tone_[i] > 1e-5f) {  // (the overtones 17, 21 and 21 dB down)
+      ridges_[i].roll(s.tyres[i].rollSpeed, s.tyres[i].ridgePitch, fs_);
+      p += bushes_ * tone_[i] * ridges_[i].tone(0.14f, 0.09f, 0.09f);
+    }
   for (int b = 0; b < kBands; ++b) {
     rng_ = rng_ * 1664525u + 1013904223u;
     const float x = float(int32_t(rng_)) * (1.f / 2147483648.f);

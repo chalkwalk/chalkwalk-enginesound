@@ -48,7 +48,7 @@ class DirectVoice {
   void setTable(const DirectTable* t) { table_ = t; }  // (kept alive by the caller)
   void set(float rpm, float load, bool fuelCut, bool running) { rpm_ = rpm; load_ = load; cut_ = fuelCut; run_ = running; }
   // the tyres' roar at this road speed and surface (layers/Rolling.h has the levels and their source); 0: none
-  void setRoad(float speedMs, int surface) { speed_ = speedMs; surface_ = surface; }
+  void setRoad(float speedMs, int surface, float wet = 0.f) { speed_ = speedMs; surface_ = surface; wet_ = wet; }
   void process(float* out, int n);  // pressure at 1 m, written
  private:
   static constexpr int kCycle = 2048, kHop = 512;
@@ -56,6 +56,7 @@ class DirectVoice {
   const DirectTable* table_ = nullptr;
   float fs_, speed_ = 0, rpm_ = 0, load_ = 0, cutMix_ = 0, level_ = 0;
   int surface_ = 0;
+  float wet_ = 0;
   bool cut_ = false, run_ = false;
   double phase_ = 0;  // of a cycle
   int left_ = 0;
@@ -71,6 +72,7 @@ class DirectVoice {
 struct OtherCar {
   float x = 0, y = 0, z = 0;
   float rpm = 0, load = 0, speed = 0;  // speed: m/s over the road
+  float wet = 0;                       // the road there (TyreContact::wet)
   int surface = 0;                     // under its wheels (TyreContact::surface); -1: off the ground
   bool fuelCut = false, running = false, on = false;
 };

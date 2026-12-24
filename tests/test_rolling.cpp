@@ -1,9 +1,13 @@
 #include <doctest/doctest.h>
 #include "TestConfigs.h"
 #include "es/Listener.h"
+#include "es/Synth.h"
 #include "es/Fft.h"
 #include "es/layers/Rolling.h"
+#include "es/layers/Structure.h"
+#include <algorithm>
 #include <cmath>
+#include <memory>
 #include <vector>
 
 using namespace es;
@@ -12,10 +16,10 @@ namespace {
 constexpr float FS = 48000.f;
 
 // the four wheels' sounds added in power: energy at 1 m per octave, dB re 20 uPa
-std::vector<double> octaves(float kmh, int surface = 0, float load = 3500.f) {
+std::vector<double> octaves(float kmh, int surface = 0, float load = 3500.f, float wet = 0.f) {
   Rolling ly(FS);
   EngineState s;
-  for (TyreContact& t : s.tyres) { t.rollSpeed = kmh / 3.6f; t.load = load; t.surface = surface; }
+  for (TyreContact& t : s.tyres) { t.rollSpeed = kmh / 3.6f; t.load = load; t.surface = surface; t.wet = wet; }
   Network* net = nullptr;
   std::vector<double> e(Rolling::kBands, 0.0);
   const size_t n = 1 << 17;
@@ -137,4 +141,86 @@ TEST_CASE("the_cabins_ear_is_the_drivers") {
   CHECK(left > 1.0);
   CHECK(left < bay);
   CHECK(std::fabs(mid) < 0.5);
+}
+
+// TRL LR 601 (1973) reviews three authors who found 8, 10 and 15 dB(A) more on wet roads, the splash above 600-1000 Hz
+TEST_CASE("a_wet_road_hisses") {
+  const double aw[8] = {-26.2, -16.1, -8.6, -3.2, 0, 1.2, 1.0, -1.1};
+  auto sum = [&](const std::vector<double>& e) {
+    double p = 0;
+    for (int b = 0; b < 8; ++b) p += std::pow(10, (e[size_t(b)] + aw[b]) / 10);
+    return 10 * std::log10(p);
+  };
+  const auto dry = octaves(70.f), wet = octaves(70.f, 0, 3500.f, 1.f), damp = octaves(70.f, 0, 3500.f, 0.3f);
+  MESSAGE("70 km/h, over dry: wet " << sum(wet) - sum(dry) << ", damp " << sum(damp) - sum(dry) << " dB(A); by octave from 500 Hz " << wet[3] - dry[3] << ", " << wet[4] - dry[4] << ", " << wet[5] - dry[5] << ", " << wet[6] - dry[6] << ", " << wet[7] - dry[7]);
+  CHECK(sum(wet) - sum(dry) > 7); CHECK(sum(wet) - sum(dry) < 10);
+  CHECK(sum(damp) - sum(dry) > 1); CHECK(sum(damp) - sum(dry) < 4);
+  CHECK(std::fabs(wet[1] - dry[1]) < 1.5);
+  CHECK(wet[6] - dry[6] > 10); CHECK(wet[6] - dry[6] < 20);  // (the fourth: 10-20 dB in the bands above 600 Hz)
+  CHECK(sum(octaves(140.f, 0, 3500.f, 1.f)) - sum(octaves(140.f)) < sum(wet) - sum(dry));
+}
+
+// Caltrans 2018: sine strips 7.9 mm deep every 0.36 m, two wheels on them at 60 mph: 105 dB (median of three saloons) in the
+// cabin and 88 dB at 7.6 m in the 80 Hz third, where the strips' 75 Hz falls
+TEST_CASE("a_kerbs_ridges_sound_at_the_rate_they_are_met") {
+  EngineState s;
+  for (int i : {0, 2}) { TyreContact& t = s.tyres[i]; t.rollSpeed = 26.8f; t.load = 3500.f; t.surface = 1; t.ridgeHeight = 0.0079f; t.ridgePitch = 0.3556f; }
+  Network* net = nullptr;
+  Rolling roll(FS);
+  Structure in(EngineSpec{}, FS, nullptr);
+  const size_t n = 1 << 16;
+  std::vector<float> out[2], cabin, im;
+  for (size_t i = 0; i < n + 24000; ++i) {
+    roll.pre(s, *net); in.pre(s, *net);
+    if (i < 24000) continue;
+    for (int w = 0; w < 2; ++w) out[w].push_back(roll.pointOut(2 * w));
+    cabin.push_back(in.atEar());
+  }
+  auto third = [&](std::vector<float> x, double f0) {
+    std::vector<float> y(n, 0.f);
+    fft(x.data(), y.data(), n);
+    double e = 0;
+    for (size_t k = 1; k < n / 2; ++k) {
+      const double f = double(k) * FS / double(n);
+      if (f > f0 * 0.891 && f < f0 * 1.122) e += 2.0 * (double(x[k]) * x[k] + double(y[k]) * y[k]) / double(n) / double(n);
+    }
+    return e;
+  };
+  auto db = [](double e) { return 10 * std::log10(e / 4e-10); };
+  const double outside = db(third(out[0], 80) + third(out[1], 80)) - 17.6, inside = db(third(cabin, 80));
+  MESSAGE("80 Hz third: " << outside << " dB at 7.6 m, " << inside << " dB in the cabin; between the tones, 110 Hz: " << db(third(cabin, 110)));
+  CHECK(std::fabs(outside - 88) < 2);
+  CHECK(std::fabs(inside - 105) < 1);
+  CHECK(db(third(cabin, 110)) < inside - 15);
+}
+
+// The kerb's tone peaks at over twice the output's full scale: the limiter holds it, and lets go after it
+TEST_CASE("the_output_is_turned_down_on_a_kerb_and_comes_back") {
+  Synth s(FS);
+  auto cfg = std::make_shared<CarConfig>();
+  cfg->engine = test::i4();
+  cfg->car = test::hatch();
+  cfg->exhaust = test::exhaustI4();
+  s.requestConfig(cfg);
+  s.setListener(ListenerPos::Cabin);
+  s.setClosed(true);
+  Controls c;
+  c.external = true; c.externalRpm = 4000; c.externalSpeedMs = 40; c.throttle = 1; c.gear = 4;
+  std::vector<float> L(256), R(256);
+  auto run = [&](bool kerb, float seconds, float settle) {
+    for (int i = 0; i < 4; ++i) {
+      TyreContact& t = c.tyres[i];
+      t.load = 3500; t.rollSpeed = 40; t.surface = kerb && i % 2 == 0; t.ridgeHeight = kerb && i % 2 == 0 ? 0.012f : 0.f; t.ridgePitch = 0.45f;
+    }
+    float most = 0;
+    for (int b = 0; b < int(seconds * FS / 256); ++b) {
+      s.setControls(c); s.pollConfig(); s.process(L.data(), R.data(), 256);
+      if (float(b * 256) > settle * FS) for (int i = 0; i < 256; ++i) most = std::max(most, std::max(std::fabs(L[size_t(i)]), std::fabs(R[size_t(i)])));
+    }
+    return most;
+  };
+  const float before = run(false, 2.f, 1.f), on = run(true, 1.f, 0.f), after = run(false, 3.f, 2.f);
+  MESSAGE("peak of full scale: before " << before << ", on the kerb " << on << ", after " << after);
+  CHECK(on < 0.8337f); CHECK(on > 0.7f);  // tanh(1.2)
+  CHECK(std::fabs(after - before) < 0.15f * before);
 }

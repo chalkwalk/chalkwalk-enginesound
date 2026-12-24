@@ -37,6 +37,7 @@ constexpr int kMaxBlock = 4096;
 }
 
 Synth::Synth(float fs, int oversample) : fs_(fs), os_(oversample), fadeLen_(int(0.05f * fs)) {
+  limitBack_ = 1.f - std::exp(-1.f / (0.25f * fs));
   scratchL_.assign(kMaxBlock, 0.f);
   scratchR_.assign(kMaxBlock, 0.f);
   othersL_.assign(kMaxBlock, 0.f);
@@ -236,8 +237,13 @@ void Synth::process(float* L, float* R, int n) {
   const float g = masterGain_.load();
   float pl = 0, pr = 0;
   for (int i = 0; i < n; ++i) {
-    L[i] = std::tanh(L[i] * g);
-    R[i] = std::tanh(R[i] * g);
+    // a kerb in the cabin is 20 dB over the engine: past kLimit both ears are turned down together, at once, and
+    // let back over a quarter of a second, so that the clip after it does not fold the engine's note into the kerb's
+    const float most = std::max(std::fabs(L[i]), std::fabs(R[i])) * g;
+    limit_ = std::min(1.f, limit_ + (1.f - limit_) * limitBack_);
+    if (most * limit_ > kLimit) limit_ = kLimit / most;
+    L[i] = std::tanh(L[i] * g * limit_);
+    R[i] = std::tanh(R[i] * g * limit_);
     pl = std::max(pl, std::fabs(L[i]));
     pr = std::max(pr, std::fabs(R[i]));
   }

@@ -1,5 +1,6 @@
 #pragma once
 #include "es/Layer.h"
+#include "es/Ridges.h"
 #include <cstdint>
 
 namespace es {
@@ -14,7 +15,8 @@ namespace es {
 // the power less 8 dB, a source on a hard plane.
 // Gravel and grass shift that spectrum (DESIGN §6.8): gravel +3 dB(A), measured, more
 // below 1 kHz, its stones rattling; grass -3 dB(A), a prior, without the tread's slap.
-// Each wheel sounds its own surface. Not in: wet roads, kerb rumble, tread patterns, width, load.
+// Each wheel sounds its own surface. A wet road hisses above 600 Hz; a kerb's ridges
+// sound at the rate they are met (es/Ridges.h). Not in: tread patterns, width, load.
 class Rolling : public Layer {
  public:
   explicit Rolling(float fs);
@@ -26,12 +28,15 @@ class Rolling : public Layer {
 
   static constexpr int kBands = 8;
   // the whole car's sound power in a band (63 Hz · 2^b), dB re 1 pW
-  static float powerDb(int band, float speedMs, int surface = 0);
+  static float powerDb(int band, float speedMs, int surface = 0, float wet = 0.f);
+  // one wheel's tone on a kerb's ridges, its first, dB re 20 uPa at 1 m
+  static float ridgeDb(float speedMs, float height);
 
  private:
   struct Wheel {
     float x[kBands][2] = {}, y[3][kBands][2] = {};  // three band-passes in a row, per band
-    float g[kBands] = {}, on = 0, stones = 0;
+    float g[kBands] = {}, on = 0, stones = 0, tone = 0;
+    Ridges ridges;
   };
   float fs_, stoneDecay_, v_ = 0;
   int tick_ = 0;

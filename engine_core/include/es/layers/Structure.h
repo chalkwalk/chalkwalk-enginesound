@@ -1,6 +1,7 @@
 #pragma once
 #include "es/EngineSpec.h"
 #include "es/Layer.h"
+#include "es/Ridges.h"
 #include <cstdint>
 
 namespace es {
@@ -26,6 +27,8 @@ class Structure : public Layer {
   static constexpr int kBands = 4;
   // one wheel's road noise at the ear in an octave (31.5 Hz · 2^band), dB re 20 uPa, in a closed road car
   static float roadDb(int band, float speedMs, int surface);
+  // one wheel's tone there on a kerb's ridges, its first (es/Ridges.h)
+  static float ridgeDb(float height);
 
  private:
   struct Mount {  // the engine on its springs: the force it passes on
@@ -44,6 +47,8 @@ class Structure : public Layer {
   // the road
   float b0_[kBands], a1_[kBands], a2_[kBands], unit_[kBands], g_[kBands] = {};
   float x_[kBands][2] = {}, y_[3][kBands][2] = {};
+  Ridges ridges_[4];
+  float tone_[4] = {};
   int tick_ = 0;
   uint32_t rng_ = 0x2c1b3c6du;
 };

@@ -161,7 +161,7 @@ void DirectVoice::build() {
     if (speed_ > 0.5f && surface_ >= 0 && b >= 2 && b < 2 + 3 * Rolling::kBands) {
       const float o = std::clamp(float(b - 3) / 3.f, 0.f, float(Rolling::kBands - 1));
       const int o0 = std::min(int(o), Rolling::kBands - 2);
-      const float d0 = Rolling::powerDb(o0, speed_, surface_), d1 = Rolling::powerDb(o0 + 1, speed_, surface_);
+      const float d0 = Rolling::powerDb(o0, speed_, surface_, wet_), d1 = Rolling::powerDb(o0 + 1, speed_, surface_, wet_);
       roll = 2e-5f * std::pow(10.f, (d0 + (d1 - d0) * (o - float(o0)) - 8.f - 4.77f) / 20.f) * std::sqrt(2.f / float(k1 - k0 + 1)) * 0.5f * float(N);
     }
     for (int k = k0; k <= k1 && k < N / 2; ++k) {
@@ -263,7 +263,7 @@ void OtherCars::process(float* L, float* R, int n) {
       if (p.fresh) { p.fresh = false; p.fade = 0.f; p.gain = p.gainTo; for (int e = 0; e < 2; ++e) p.delay[e] = p.delayTo[e]; }
       p.voice.setTable(t ? t : nullptr);
       p.voice.set(c.rpm, c.load, c.fuelCut, c.running && on);
-      p.voice.setRoad(on ? c.speed : 0.f, c.surface);
+      p.voice.setRoad(on ? c.speed : 0.f, c.surface, c.wet);
       p.voice.process(dry_.data(), len);
       const float fk = 1.f - std::exp(-1.f / (0.03f * fs_));
       for (int s = 0; s < len; ++s) {

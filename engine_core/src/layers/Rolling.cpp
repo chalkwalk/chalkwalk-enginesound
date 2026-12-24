@@ -18,15 +18,34 @@ constexpr float kGrass[8] = {7.6f, 7.6f, 6.6f, 3.6f, -3.4f, -6.4f, -4.4f, -0.4f}
 // Gravel glued down with resin: no measurement found. Prior: as rough as loose gravel to the tyre (its bands
 // below 1 kHz), with no stones to click; the gaps between them let the air out from under the tread.
 constexpr float kBonded[8] = {11.f, 11.f, 10.f, 8.f, 2.f, -2.f, -3.f, -3.f};
+// A kerb, over smooth asphalt, dB per octave: the sine strips of es/Ridges.h were 5-7 dB louder from 250 Hz to 1 kHz
+// besides their tones, and 11-14 above; those were milled into the road, so a painted kerb is given 6 there (prior).
+constexpr float kKerb[8] = {0.f, 0.f, 5.f, 5.f, 4.f, 6.f, 6.f, 6.f};
+// Water on it, a standing film: splash above 600-1000 Hz, 10-20 dB in those bands; 8, 10 and 15 dB(A) in all by three
+// authors, none by a fourth (reviewed in TRL LR 601, 1973). Here 8 at 70 km/h, and rising 8 dB less per tenfold speed than the
+// dry road's (that report's own lorry tyres: 26 against 34). The split between bands, and in proportion to the film, are priors.
+constexpr float kWet[8] = {0.f, 0.f, 0.f, 2.f, 5.f, 10.f, 16.f, 18.f};
+constexpr float kWetSlope = -8.f;
 constexpr float kStonesPerM = 30.f, kStoneS = 0.0015f;  // stones struck per metre and wheel, and a click's decay (priors)
 constexpr int kEvery = 32;  // samples between level updates
 }  // namespace
 
-float Rolling::powerDb(int b, float v, int surface) {
-  return kA[b] + kB[b] * std::log10(std::max(v, 0.1f) * 3.6f / 70.f) + (surface == 4 ? kBonded[b] : surface == 3 ? kGravel[b] : surface == 2 ? kGrass[b] : 0.f);
+float Rolling::ridgeDb(float v, float height) {
+  // measured 88 dB at 7.6 m at 27 m/s from two wheels, so 103 at 1 m from one; beside the tyre it rose about as v^4 from
+  // 9 to 27 m/s, as a pumped volume does. Past that carried on as the road's own roar (prior)
+  constexpr float at = 26.8f;
+  const float d = std::log10(std::max(v, 0.1f) / at);
+  return 102.6f + (d < 0.f ? 40.f : 30.f) * d + 20.f * std::log10(std::max(height, 1e-6f) / Ridges::kMeasuredHeight);
+}
+
+float Rolling::powerDb(int b, float v, int surface, float wet) {
+  const float lg = std::log10(std::max(v, 0.1f) * 3.6f / 70.f);
+  const float splash = surface <= 1 && wet > 0.f && kWet[b] > 0.f ? wet * std::max(kWet[b] + kWetSlope * lg, 0.f) : 0.f;
+  return kA[b] + kB[b] * lg + splash + (surface == 1 ? kKerb[b] : surface == 4 ? kBonded[b] : surface == 3 ? kGravel[b] : surface == 2 ? kGrass[b] : 0.f);
 }
 
 Rolling::Rolling(float fs) : fs_(fs), stoneDecay_(std::exp(-1.f / (kStoneS * fs))) {
+  for (int i = 0; i < 4; ++i) w_[i].ridges.turn = Ridges::start(i);
   for (int b = 0; b < kBands; ++b) {
     const float f0 = 62.5f * float(1 << b), w = 2.f * kPi * f0 / fs_, al = std::sin(w) / (2.f * 1.1f);
     b0_[b] = al / (1.f + al);
@@ -71,9 +90,13 @@ void Rolling::pre(const EngineState& s, Network&) {
     w.on += a * ((t.load > 0.f ? 1.f : 0.f) - w.on);
     if (set)
       for (int b = 0; b < kBands; ++b) {  // a quarter of the power; at 1 m over a hard plane
-        const float g = unit_[b] * 2e-5f * std::pow(10.f, (powerDb(b, v_, t.surface) - 6.02f - 8.f) / 20.f);
+        const float g = unit_[b] * 2e-5f * std::pow(10.f, (powerDb(b, v_, t.surface, t.wet) - 6.02f - 8.f) / 20.f);
         w.g[b] += 0.1f * (g - w.g[b]);  // ~7 ms from one surface to the next
       }
+    if (set) {
+      const float g = t.ridgeHeight > 0.f ? 2e-5f * std::pow(10.f, ridgeDb(v_, t.ridgeHeight) / 20.f) : 0.f;
+      w.tone += 0.1f * (g - w.tone);
+    }
     // gravel's stones: clicks at random, about 1 in rms; far apart they crunch, close together they roar
     float click = 1.f;
     if (t.surface == 3) {
@@ -99,6 +122,10 @@ void Rolling::pre(const EngineState& s, Network&) {
       }
       w.x[b][1] = w.x[b][0]; w.x[b][0] = x;
       y += w.g[b] * (b >= 4 ? click : 1.f) * in;
+    }
+    if (w.tone > 1e-5f) {  // (its second 4 dB down at 7.6 m, its third 13)
+      w.ridges.roll(v_, t.ridgePitch, fs_);
+      y += w.tone * w.ridges.tone(0.63f, 0.22f, 0.1f);
     }
     out_[i] = gate() * w.on * y;
   }
