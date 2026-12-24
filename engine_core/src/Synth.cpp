@@ -247,7 +247,10 @@ void Synth::process(float* L, float* R, int n) {
     // let back over a quarter of a second, so that the clip after it does not fold the engine's note into the kerb's
     const float most = std::max(std::fabs(L[i]), std::fabs(R[i])) * g;
     limit_ = std::min(1.f, limit_ + (1.f - limit_) * limitBack_);
-    if (most * limit_ > kLimit) limit_ = kLimit / most;
+    // (what is more than 20 dB over, a crash, is let into the clip by up to 9 dB, as a camera's microphone does: held to its
+    // sharpest click it came out no louder than the engine)
+    const float room = kLimit * std::pow(std::max(most / (10.f * kLimit), 1.f), 0.3f);
+    if (most * limit_ > room) limit_ = room / most;
     L[i] = std::tanh(L[i] * g * limit_);
     R[i] = std::tanh(R[i] * g * limit_);
     pl = std::max(pl, std::fabs(L[i]));
