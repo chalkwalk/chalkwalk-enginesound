@@ -1,6 +1,6 @@
 set(ES_APP_SRC main.cpp Ui.cpp Spectrogram.cpp AudioShared.cpp)
 if(EMSCRIPTEN)
-  list(APPEND ES_APP_SRC AudioWeb.cpp)
+  list(APPEND ES_APP_SRC AudioWeb.cpp PlatformWeb.cpp)
 else()
   list(APPEND ES_APP_SRC AudioNative.cpp)
 endif()
