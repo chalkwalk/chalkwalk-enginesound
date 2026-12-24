@@ -21,6 +21,9 @@ namespace es {
 //    wall (the speed: a prior), and grows with v: the energy with v², over a time that hardly changes.
 //  - Priors: the fold lengths, the body's tones and their loss, how many parts settle, how the time grows with the
 //    speed, a scrape 30 dB under a blow at the same speed.
+//  - The airbag's bang, in the cabin only: some 60 litres of bag opening in 25 ms in a closed room of 3 m³ press its air
+//    up by 1.4 p V / Vroom, 2.8 kPa or 163 dB (published peaks: 160 to 170), which leaks away; and the gas rushing out of its inflator,
+//    a hiss (how loud and how long: priors). What lies below 40 Hz, which no loudspeaker here plays, is left out.
 // Not in: glass. (The pieces' own fall: Clatter.h.)
 class Crash : public Layer {
  public:
@@ -56,6 +59,9 @@ class Crash : public Layer {
   float scrape_ = 0, quiet_ = 1e9f;
   uint32_t rng_ = 0x3b9aca07u;
   float unit();  // 0..1
+  float bag();   // the airbag's, Pa inside, a sample on
+  float bagAt_ = -1.f, room_ = 0, hiss_ = 0, hiss2_ = 0, hp_[4] = {};  // s since it was fired (-1: silent), and what its sound remembers
+  bool bagWas_ = false;
 };
 
 }  // namespace es

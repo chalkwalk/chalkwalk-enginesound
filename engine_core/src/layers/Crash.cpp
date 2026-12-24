@@ -20,6 +20,10 @@ constexpr float kGiving = 45.f;      // parts a second giving way just after the
 constexpr float kScrapeDb = -38.5f;  // (a click; there are 500 a metre)
 constexpr float kScale = 0.58f;       // brings a 30 mph blow's peak to kPeakDb (tests/test_crash.cpp)
 constexpr float kSmall = 110.f;       // Hz: a wavelength about twice a car's width; below it the push flows round the body
+constexpr float kBagSense = 0.012f, kBagFill = 0.025f;  // s: from the blow to the gas, and until it is full (race/sim/Airbag.h)
+constexpr float kBagPa = 2800.f;      // the cabin's air pressed by the bag, none leaking
+constexpr float kBagLeak = 0.08f;     // s: out through the car's vents (a prior)
+constexpr float kBagHiss = 350.f, kBagLast = 0.030f;  // Pa (145 dB, as loud as the crash) and s: the gas (priors)
 constexpr float kInside = 600.f;    // Hz: above it the body keeps the highs out of the cabin
 }  // namespace
 
@@ -43,6 +47,7 @@ Crash::Crash(float fs) : fs_(fs) {
 void Crash::hush() {
   left_ = going_ = amp_ = scrape_ = f1_ = f2_ = x1_ = x2_ = out_ = cabin_ = 0.f;
   quiet_ = 1e9f;
+  bagAt_ = -1.f;
   for (Give& g : give_) g.at = -1.f;
   for (int m = 0; m < kModes; ++m) y1_[m] = y2_[m] = 0.f;
 }
@@ -58,6 +63,28 @@ void Crash::begin(float speed, float len, float amp) {
   for (int k = 0; k < kFolds; ++k) { at->turn[k] = 0.f; at->size[k] = kFold[k] * (0.7f + 0.6f * unit()); at->high[k] = 0.5f + unit(); }
 }
 
+float Crash::bag() {
+  const float dt = 1.f / fs_, t = bagAt_ - kBagSense;
+  bagAt_ += dt;
+  if (t < 0.f) return 0.f;
+  if (t > 1.f) { bagAt_ = -1.f; return 0.f; }
+  const float x = t / kBagFill;
+  room_ += (x < 1.f ? 6.f * x * (1.f - x) / kBagFill * kBagPa : 0.f) * dt - room_ * dt / kBagLeak;
+  // the cover tears and the gas is at its loudest at once; it dies away once the bag is full
+  const float loud = kBagHiss * std::min(t / 0.0005f, 1.f) * (x < 1.f ? 1.f : std::exp(-(t - kBagFill) / kBagLast));
+  static const float soft = 1.f - std::exp(-2.f * kPi * 3000.f / fs_);
+  hiss_ += soft * (2.f * unit() - 1.f - hiss_);
+  hiss2_ += soft * (hiss_ - hiss2_);
+  float y = room_ + 2.2f * loud * hiss2_;
+  static const float w = std::exp(-2.f * kPi * 40.f / fs_);
+  for (int k = 0; k < 2; ++k) {  // (two poles at 40 Hz)
+    const float in = y;
+    y = w * (hp_[2 * k + 1] + in - hp_[2 * k]);
+    hp_[2 * k] = in; hp_[2 * k + 1] = y;
+  }
+  return y;
+}
+
 // Campbell's line for the crush, as the damage has it (Damage.h crushFor); a knock too slow to dent gives a centimetre
 float Crash::seconds(float v) {
   const float d = std::clamp(0.057f * (v - 2.2f), 0.01f, 0.8f);
@@ -70,9 +97,12 @@ float Crash::unit() {
 }
 
 void Crash::next(const Blow& b) {
-  if (!started_) { started_ = true; seen_ = b.count; }  // (a new engine's layer does not replay the last blow)
+  if (!started_) { started_ = true; seen_ = b.count; bagWas_ = b.bag; }  // (a new engine's layer does not replay the last blow)
   static const float pa = 20e-6f * std::pow(10.f, kPeakDb / 20.f) * kScale / kAtSpeed;  // Pa per m/s
   if (b.count < seen_) { seen_ = b.count; hush(); }  // (a car started afresh)
+  if (b.bag && !bagWas_ && bagAt_ < 0.f) { bagAt_ = 0.f; room_ = hiss_ = hiss2_ = 0.f; std::fill(hp_, hp_ + 4, 0.f); }
+  bagWas_ = b.bag;
+  const float bang = bagAt_ >= 0.f ? bag() : 0.f;
   const float dt = 1.f / fs_;
   if (b.count != seen_) {
     seen_ = b.count;
@@ -136,7 +166,7 @@ void Crash::next(const Blow& b) {
     if (unit() < scrape_ * 500.f / fs_) click(pa * scrape_ * under);
     quiet_ = 0.f;
   }
-  if (quiet_ > 1.f) { out_ = cabin_ = 0.f; return; }
+  if (quiet_ > 1.f) { out_ = 0.f; cabin_ = bang; return; }
   quiet_ += dt;
   const float df = force - f2_, dx = x - x2_;
   x2_ = x1_; x1_ = x;
@@ -150,7 +180,7 @@ void Crash::next(const Blow& b) {
     inside += in_[m] * y;
   }
   out_ = sum;
-  cabin_ = inside;
+  cabin_ = inside + bang;
 }
 
 }  // namespace es

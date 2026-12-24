@@ -31,6 +31,7 @@ struct Blow {
   float speed = 0;   // m/s, closing, along the blow
   float soft = 1;    // how hard what it hit is: 1 a wall, 0.35 a tyre wall
   float scrape = 0;  // m/s, sliding along a wall now
+  bool bag = false;  // the driver's airbag has fired
 };
 
 struct Controls {
