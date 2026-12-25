@@ -10,6 +10,8 @@ namespace es {
 struct CarSpec {
   std::vector<float> gearRatios{3.6f, 2.1f, 1.4f, 1.0f, 0.8f};
   float finalDrive = 4.1f, wheelRadius = 0.31f, mass = 1250.f;
+  bool straightCut = false;   // a race box's (or a motorcycle's) teeth, and dogs in place of synchronisers
+  bool inlineShafts = false;  // input and output in line through a layshaft, a gear of 1 straight through; the final drive in the axle
   float cdA = 0.65f, rollCoeff = 0.012f, brakeTorqueMax = 3000.f;  // brake: N·m at wheels
 };
 
@@ -45,7 +47,7 @@ struct RainOnCar { float mmH = 0, onScreen = 0, wiper = 0, leaves = 0, walls = 0
 
 struct Controls {
   float throttle = 0, brake = 0, clutch = 1;  // clutch 1 = engaged (pedal up)
-  int gear = 0;                               // 0 = neutral
+  int gear = 0;                               // 0 = neutral, -1 reverse (heard, in external mode)
   bool starter = false;
   bool forced = false;                        // bypass dynamics: drive rpm/load directly
   float forcedRpm = 0, forcedLoad = 0;
@@ -80,6 +82,7 @@ struct EngineState {
   float whole = 1.f;       // of its cycles that a damaged engine still fires: 1, all
   float retardDeg = 0;     // spark retard from MBT
   int gear = 0;
+  bool reverse = false, starter = false;
   float inputShaftOmega = 0, outputShaftOmega = 0, speedMs = 0;
   // turbo (DESIGN §6.3); zero without one
   float turboRpm = 0, boostPa = 0, turbineInPa = 0;

@@ -91,7 +91,8 @@
     "mass": 400,
     "cdA": 0.6,
     "rollCoeff": 0.015,
-    "brakeTorqueMax": 1400
+    "brakeTorqueMax": 1400,
+    "straightCut": true
   },
   "combustion": {
     "covIdle": 0.08,

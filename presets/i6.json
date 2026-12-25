@@ -119,7 +119,8 @@
     "mass": 1500,
     "cdA": 0.62,
     "rollCoeff": 0.012,
-    "brakeTorqueMax": 4000
+    "brakeTorqueMax": 4000,
+    "inlineShafts": true
   },
   "combustion": {
     "covIdle": 0.08,

@@ -61,7 +61,8 @@ std::string serializeConfig(const CarConfig& c) {
       {"car",
        {{"gearRatios", c.car.gearRatios}, {"finalDrive", c.car.finalDrive}, {"wheelRadius", c.car.wheelRadius},
         {"mass", c.car.mass}, {"cdA", c.car.cdA}, {"rollCoeff", c.car.rollCoeff},
-        {"brakeTorqueMax", c.car.brakeTorqueMax}}},
+        {"brakeTorqueMax", c.car.brakeTorqueMax},
+        {"straightCut", c.car.straightCut}, {"inlineShafts", c.car.inlineShafts}}},
       {"combustion",
        {{"covIdle", c.combustion.covIdle}, {"covLoad", c.combustion.covLoad},
         {"noise", c.combustion.noise}, {"seed", c.combustion.seed}}},
@@ -200,6 +201,8 @@ std::optional<CarConfig> parseConfig(std::string_view text, std::string* err) {
     c.car.mass = jc.value("mass", c.car.mass); c.car.cdA = jc.value("cdA", c.car.cdA);
     c.car.rollCoeff = jc.value("rollCoeff", c.car.rollCoeff);
     c.car.brakeTorqueMax = jc.value("brakeTorqueMax", c.car.brakeTorqueMax);
+    c.car.straightCut = jc.value("straightCut", c.car.straightCut);
+    c.car.inlineShafts = jc.value("inlineShafts", c.car.inlineShafts);
     if (c.car.gearRatios.empty()) return fail("car: need at least one gear");
 
     const json jb = j.value("combustion", json::object());

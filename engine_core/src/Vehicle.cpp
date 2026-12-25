@@ -50,6 +50,8 @@ const EngineState& Vehicle::step() {
   const float dt = dt_;
   const float torqueScale = vd_ / (4.f * float(M_PI));  // N·m per Pa of mean pressure
 
+  s_.reverse = ctl_.external && ctl_.gear < 0;
+  s_.starter = ctl_.starter;
   if (ctl_.forced) {
     float rpm = slew(s_.rpm, ctl_.forcedRpm, 20000.f * dt);
     s_.load = slew(s_.load, ctl_.forcedLoad, 5.f * dt);

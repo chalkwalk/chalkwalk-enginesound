@@ -4,6 +4,7 @@
 #include "es/layers/Block.h"
 #include "es/layers/Combustion.h"
 #include "es/layers/Crash.h"
+#include "es/layers/Gearbox.h"
 #include "es/layers/Intake.h"
 #include "es/layers/Turbo.h"
 #include "es/layers/Motor.h"
@@ -68,6 +69,7 @@ const char* Synth::layerName(int i) {
     case 8: return "structure";
     case 9: return "crash";
     case 10: return "rain";
+    case 11: return "gearbox";
     default: return "?";
   }
 }
@@ -124,6 +126,7 @@ void Synth::pollConfig() {
   auto rain = std::make_unique<Rain>(fs_);  // 10: likewise
   inst->rain = rain.get();
   inst->layers.push_back(std::move(rain));
+  inst->layers.push_back(std::make_unique<Gearbox>(cfg->engine, cfg->car, fs_));  // 11: silent with a motor
   inst->firstLayer = cfg->engine.motor.fitted ? 4 : 0;  // (an electric car has no engine to run)
   std::vector<RadiatorTap> points;
   for (auto& ly : inst->layers)
