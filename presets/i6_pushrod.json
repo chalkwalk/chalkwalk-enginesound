@@ -1,0 +1,133 @@
+{
+  "name": "Pushrod inline-6, 4.0 L",
+  "engine": {
+    "layout": "inline",
+    "cylinders": 6,
+    "bankAngleDeg": 0,
+    "crankPinDeg": [
+      0,
+      120,
+      240,
+      240,
+      120,
+      0
+    ],
+    "firingOrder": [
+      1,
+      5,
+      3,
+      6,
+      2,
+      4
+    ],
+    "bank": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "bore": 0.0984,
+    "stroke": 0.0867,
+    "conRod": 0.1555,
+    "compressionRatio": 8.8,
+    "valves": {
+      "evo": 125,
+      "evc": 376,
+      "ivo": 348,
+      "ivc": 592
+    },
+    "redlineRpm": 5250,
+    "idleRpm": 700,
+    "inertia": 0.32,
+    "fuel": {
+      "system": "port",
+      "overrunCut": true,
+      "overrunRetardDeg": 0,
+      "limiter": "fuel",
+      "source": "1990s American 4x4: multi-point port injection with overrun fuel cut-off and a fuel-cut rev limiter. Bore, stroke and compression as published for the class's best-known pushrod six; rod length, cam timing and exhaust sizes are priors"
+    }
+  },
+  "exhaust": {
+    "headers": [
+      {
+        "length": 0.38,
+        "diameter": 0.041
+      },
+      {
+        "length": 0.38,
+        "diameter": 0.041
+      },
+      {
+        "length": 0.38,
+        "diameter": 0.041
+      },
+      {
+        "length": 0.38,
+        "diameter": 0.041
+      },
+      {
+        "length": 0.38,
+        "diameter": 0.041
+      },
+      {
+        "length": 0.38,
+        "diameter": 0.041
+      }
+    ],
+    "collector": "all_into_one",
+    "crossover": "none",
+    "secondary": {
+      "length": 0.55,
+      "diameter": 0.055
+    },
+    "midPipe": {
+      "length": 1.1,
+      "diameter": 0.057
+    },
+    "crossPipe": {
+      "length": 0.25,
+      "diameter": 0.05
+    },
+    "cat": true,
+    "catBody": {
+      "length": 0.15,
+      "diameter": 0.11
+    },
+    "resonator": true,
+    "muffler": "chambered",
+    "mufflerVolume": 0.012,
+    "mufflerLength": 0.45,
+    "outlets": 1,
+    "tailpipe": {
+      "length": 0.75,
+      "diameter": 0.055
+    }
+  },
+  "car": {
+    "gearRatios": [
+      4.01,
+      2.33,
+      1.39,
+      1.0,
+      0.78
+    ],
+    "finalDrive": 4.1,
+    "wheelRadius": 0.395,
+    "mass": 1725,
+    "cdA": 1.45,
+    "rollCoeff": 0.015,
+    "brakeTorqueMax": 4000,
+    "inlineShafts": true
+  },
+  "combustion": {
+    "covIdle": 0.08,
+    "covLoad": 0.02,
+    "noise": 1.0,
+    "seed": 1
+  },
+  "turbo": {
+    "fitted": false
+  }
+}
