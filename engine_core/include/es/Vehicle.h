@@ -16,7 +16,7 @@ struct CarSpec {
 };
 
 // One tyre's contact, from an outside physics (the race test bed), for the
-// tyre sound layer. surface: 0 tarmac, 1 kerb, 2 grass, 3 gravel, 4 glued gravel, 5 snow.
+// tyre sound layer. surface: 0 tarmac, 1 kerb, 2 grass, 3 gravel, 4 glued gravel, 5 snow, 6 sand, 7 mud, 8 bare rock.
 struct TyreContact {
   float slipSpeed = 0;   // m/s of sliding at the contact patch
   float slipRatio = 0, slipAngle = 0;  // -, rad
@@ -25,6 +25,8 @@ struct TyreContact {
   int surface = 0;
   float wet = 0;         // 0 dry .. 1 a standing film (sealed surfaces)
   float ridgeHeight = 0, ridgePitch = 1;  // m: a kerb's ridges, trough to crest and crest to crest; 0 none
+  float stirW = 0;       // power it, and the body over it, loses to water or mud it stands in
+  float thick = 0;       // that liquid: 0 water, 1 mud
 };
 
 // Blows to the body, from the same: count goes up with each, the rest is the last one's.

@@ -41,8 +41,8 @@ float Tyres::normSlip(const TyreContact& t) {
   return std::max(std::fabs(t.slipRatio) / 0.12f, std::fabs(std::tan(t.slipAngle)) / 0.149f);
 }
 
-// ground that gives under a sliding tyre: grass, gravel, snow (which hisses as grass does: a prior)
-static bool loose(const TyreContact& t) { return t.surface == 2 || t.surface == 3 || t.surface == 5; }
+// ground that gives under a sliding tyre: grass, gravel, snow, sand and mud (which hiss as grass does: a prior)
+static bool loose(const TyreContact& t) { return t.surface == 2 || t.surface == 3 || (t.surface >= 5 && t.surface <= 7); }
 
 float Tyres::scrubDrive(const TyreContact& t) {
   if (t.load <= 0.f || loose(t)) return 0.f;
@@ -50,7 +50,7 @@ float Tyres::scrubDrive(const TyreContact& t) {
 }
 
 float Tyres::squealDrive(const TyreContact& t) {
-  if (t.load <= 0.f || t.surface >= 2) return 0.f;
+  if (t.load <= 0.f || (t.surface >= 2 && t.surface != 8)) return 0.f;
   // sets in at the peak, not before it (prior: a tyre cornering hard but
   // within its grip is near silent; the owner heard it squeal too readily
   // with the onset at 0.75 of the peak)

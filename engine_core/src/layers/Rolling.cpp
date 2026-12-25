@@ -26,6 +26,11 @@ constexpr float kKerb[8] = {0.f, 0.f, 5.f, 5.f, 4.f, 6.f, 6.f, 6.f};
 // alone may lose more. With spikes the two sounded alike on snow, inside the car: its Fig. 5.) Carried to other speeds as it is, and
 // taken for deep snow too (priors).
 constexpr float kSnow[8] = {0.f, 0.f, -5.f, -12.f, -18.f, -14.f, -11.f, -8.f};
+// Sand and mud: no measurement found. Priors: both give under the tread, so no slap and no air pumped; the carcass over uneven ground stays,
+// and sand's grains hiss. Bare rock: a rough surface's 4 dB(A) over a smooth one (TRL LR 601, 1973), most of it below 1 kHz.
+constexpr float kSand[8] = {5.f, 5.f, 3.f, 0.f, -8.f, -12.f, -8.f, -4.f};
+constexpr float kMud[8] = {3.f, 3.f, 0.f, -4.f, -12.f, -16.f, -16.f, -16.f};
+constexpr float kRock[8] = {6.f, 6.f, 6.f, 5.f, 4.f, 3.5f, 3.f, 3.f};
 // Water on it, a standing film: splash above 600-1000 Hz, 10-20 dB in those bands; 8, 10 and 15 dB(A) in all by three
 // authors, none by a fourth (reviewed in TRL LR 601, 1973). Here 8 at 70 km/h, and rising 8 dB less per tenfold speed than the
 // dry road's (that report's own lorry tyres: 26 against 34). The split between bands, and in proportion to the film, are priors.
@@ -45,8 +50,8 @@ float Rolling::ridgeDb(float v, float height) {
 
 float Rolling::powerDb(int b, float v, int surface, float wet) {
   const float lg = std::log10(std::max(v, 0.1f) * 3.6f / 70.f);
-  const float splash = surface <= 1 && wet > 0.f && kWet[b] > 0.f ? wet * std::max(kWet[b] + kWetSlope * lg, 0.f) : 0.f;
-  return kA[b] + kB[b] * lg + splash + (surface == 1 ? kKerb[b] : surface == 5 ? kSnow[b] : surface == 4 ? kBonded[b] : surface == 3 ? kGravel[b] : surface == 2 ? kGrass[b] : 0.f);
+  const float splash = (surface <= 1 || surface == 8) && wet > 0.f && kWet[b] > 0.f ? wet * std::max(kWet[b] + kWetSlope * lg, 0.f) : 0.f;
+  return kA[b] + kB[b] * lg + splash + (surface == 8 ? kRock[b] : surface == 7 ? kMud[b] : surface == 6 ? kSand[b] : surface == 1 ? kKerb[b] : surface == 5 ? kSnow[b] : surface == 4 ? kBonded[b] : surface == 3 ? kGravel[b] : surface == 2 ? kGrass[b] : 0.f);
 }
 
 Rolling::Rolling(float fs) : fs_(fs), stoneDecay_(std::exp(-1.f / (kStoneS * fs))) {

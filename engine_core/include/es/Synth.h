@@ -11,7 +11,7 @@
 
 namespace es {
 
-constexpr int kMaxLayers = 12;
+constexpr int kMaxLayers = 13;
 
 struct Meters {
   EngineState state;
@@ -54,7 +54,7 @@ class Synth {
   void setEarAdapts(bool on) { adapts_.store(on); }
   void process(float* L, float* R, int n);               // RT thread
   bool readMeters(Meters& m) { return meters_.read(m); }
-  static int layerCount() { return 9; }  // combustion, block, intake, turbo, tyres, motor, wind, rolling, structure
+  static int layerCount() { return kMaxLayers; }  // (names: layerName)
   static const char* layerName(int i);
   bool ready() const { return current_ != nullptr || incoming_.load() != nullptr; }
 
