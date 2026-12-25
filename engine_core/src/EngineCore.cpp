@@ -50,12 +50,16 @@ EngineCoreOut EngineCore::stepMotor(float dt, float rpm, float pedal, bool runni
   const float w = std::fabs(rpm) * 2.f * float(M_PI) / 60.f, dir = rpm < 0.f ? -1.f : 1.f;
   const float most = std::min(m.peakTorque * torqueLimit_, m.powerAt(std::fabs(rpm)) * driveLimit_ / std::max(w, 1.f));
   const float top = clampf((e_.redlineRpm - std::fabs(rpm)) / m.limiterBandRpm, 0.f, 1.f);  // the inverter's speed limit
-  constexpr float kLift = 0.06f;  // pedal travel over which regeneration gives way to drive
+  const float kLift = liftTravel();
   float want = 0.f;
   if (running) {
     if (pedal > kLift) want = most * (pedal - kLift) / (1.f - kLift) * top;
-    // (regeneration fades out over the last ~10 km/h, as cars' does)
-    else want = -dir * m.liftRegenNm * regenLimit_ * (1.f - pedal / kLift) * clampf(std::fabs(rpm) / 900.f - 0.1f, 0.f, 1.f);
+    else {
+      // (it fades out over the last ~10 km/h, as cars' does, but for one-pedal driving, which stops the car)
+      const float slow = onePedal_ ? clampf(std::fabs(rpm) / 150.f, 0.f, 1.f) : clampf(std::fabs(rpm) / 900.f - 0.1f, 0.f, 1.f);
+      const float can = std::min(m.peakTorque * torqueLimit_, regenW_ / std::max(w, 1.f));
+      want = -dir * std::min(m.liftRegenNm * liftShare_ * (1.f - pedal / kLift), can) * slow;
+    }
   }
   motorNm_ += (want - motorNm_) * std::min(dt / 0.02f, 1.f);  // current and pedal filtering: a prior
   EngineCoreOut o;

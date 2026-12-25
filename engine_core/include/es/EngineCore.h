@@ -33,14 +33,20 @@ class EngineCore {
   // the volume between the throttle and the intake valves (the plenum): with the
   // engine's flow it sets how fast the manifold fills and empties
   void setManifoldVolume(float m3) { manifoldVolume_ = m3 > 0.f ? m3 : manifoldVolume_; }
-  // a motor's limits this moment: its battery's, as shares of full power and of lift-off regeneration,
-  // and the share of the motors' torque there is to use (one of two out of action)
-  void setMotorLimits(float drive, float regen, float torque = 1.f) { driveLimit_ = drive; regenLimit_ = regen; torqueLimit_ = torque; }
+  // a motor's limits this moment: its battery's, as a share of full power and as the power it takes back (W, at the
+  // shafts), and the share of the motors' torque there is to use (one of two out of action)
+  void setMotorLimits(float drive, float regenW, float torque = 1.f) { driveLimit_ = drive; regenW_ = regenW; torqueLimit_ = torque; }
+  // what lifting off does: the regeneration as a share of the spec's liftRegenNm, and whether it is one-pedal driving:
+  // braking down to a stop, over a longer first part of the pedal's travel
+  void setLiftRegen(float share, bool onePedal) { liftShare_ = share; onePedal_ = onePedal; }
+  float liftTravel() const { return onePedal_ ? 0.2f : 0.06f; }  // pedal travel over which regeneration gives way to drive (priors)
   float idleAir() const { return idleAir_; }
 
  private:
   EngineCoreOut stepMotor(float dt, float rpm, float pedal, bool running);
-  float driveLimit_ = 1.f, regenLimit_ = 1.f, torqueLimit_ = 1.f, motorNm_ = 0.f;
+  float liftShare_ = 1.f;
+  bool onePedal_ = false;
+  float driveLimit_ = 1.f, regenW_ = 1e9f, torqueLimit_ = 1.f, motorNm_ = 0.f;
   EngineSpec e_;
   float vd_, peakTorque_ = 0;
   float manifoldPa_, idleAir_ = 0, idleInt_ = 0;
