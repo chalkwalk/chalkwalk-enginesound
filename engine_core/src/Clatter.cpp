@@ -17,8 +17,43 @@ Clatter::Clatter(float fs) : fs_(fs) {
 // plate struck at a corner: 1 / (1 + 3 + 3)), sets a tone whose moving mass is m / 4 going at 4 J / m there, whatever the plate weighs. It
 // radiates from both faces, into the half space over the ground, as well as a free disc of its area does: far less than
 // a wall while it is small against the wave (0.03 (ka)^4, a disc's dipole).
+float Clatter::kilos(const Landing& l) {
+  // (a board: 3 mm of aluminium on a plastic core, some 4 kg/m2: a prior)
+  return l.length * l.width * (l.board ? 4.f : (l.thick > 0.02f ? 200.f : 1000.f) * l.thick);
+}
+
+float Clatter::scrape(const Landing& l) {
+  const float friction = 0.5f * kilos(l) * 9.81f * 10.f, v = std::max(l.speed, 0.f);  // W at 10 m/s
+  return std::sqrt(1e-4f * friction * kRhoC / (2.f * kPi)) * std::pow(0.1f * v, 0.85f) * (l.soft ? 0.18f : 1.f);  // (soft ground: 15 dB under, a prior)
+}
+
 Clatter::Ring Clatter::ring(const Landing& l) {
   Ring r{};
+  // the energy of what is heard: each tone's power at 1 m over the half space, for as long as it rings
+  auto joules = [&] {
+    float e = 0.f;
+    for (int i = 0; i < kTones; ++i) if (r.pa[i] > 0.f) e += r.pa[i] * r.pa[i] / (2.f * kRhoC) * 2.f * kPi / (2.f * r.decay[i]);
+    return e;
+  };
+  auto atMost = [&](float blow, bool exactly) {
+    const float e = joules(), most = kHeard * blow;
+    if (e > most || (exactly && e > 0.f)) for (float& p : r.pa) p *= std::sqrt(most / e);
+  };
+  if (l.board) {
+    // a sheet so wide and thin has tones by the hundred: six of its bending modes, 0.45 h cL ((m / a)² + (n / b)²), spread over
+    // what is heard; it comes down on its whole face, so its fall's energy, turning about an edge, is a third of m v² / 2
+    static constexpr float kM[kTones] = {5, 7, 9, 12, 16, 23}, kN[kTones] = {3, 4, 6, 8, 11, 16};
+    const float disc = std::sqrt(l.length * l.width / kPi), touch = l.soft ? 0.006f : 0.0015f;  // (the contact's length: priors)
+    for (int i = 0; i < kTones; ++i) {
+      const float f = 0.45f * l.thick * 4500.f * (kM[i] * kM[i] / (l.length * l.length) + kN[i] * kN[i] / (l.width * l.width));
+      const float ka = 2.f * kPi * f / kC * disc, x = 0.03f * ka * ka * ka * ka, sigma = x / (1.f + x);
+      r.hz[i] = f;
+      r.pa[i] = f > 16000.f ? 0.f : std::sqrt(sigma) / (1.f + 4.f * f * f * touch * touch);
+      r.decay[i] = kPi * f * 0.03f * (l.soft ? 5.f : 1.f) + kRhoC * sigma / 4.f;
+    }
+    atMost(kilos(l) * l.speed * l.speed / 6.f * (l.soft ? 0.1f : 1.f), true);  // (grass and gravel take nine tenths: a prior)
+    return r;
+  }
   // (a body's plastic: polypropylene or ABS, about 2 GPa and 1,000 kg/m3, loss 0.04; a wing: carbon skins on a light core, loss 0.02: priors)
   const bool wing = l.thick > 0.02f;
   const float cL = wing ? 2500.f : 1500.f, cs = 0.6f * cL, loss = wing ? 0.02f : 0.04f;
@@ -42,6 +77,7 @@ Clatter::Ring Clatter::ring(const Landing& l) {
     // (what it gives away: rho c sigma from each face, against its weight per m2, about 1,000 h in plastic and 200 h in a sandwich)
     r.decay[i] = kPi * hz[i] * loss * (l.soft ? 10.f : 1.f) + kRhoC * sigma / ((wing ? 200.f : 1000.f) * h);
   }
+  atMost(0.5f * kilos(l) / 7.f * l.speed * l.speed, false);
   return r;
 }
 
@@ -64,6 +100,11 @@ void Clatter::start(const Landing& l) {
     v->y2[i] = -r.pa[i] / d * std::sin(w) / g;
   }
   // (sin(-w) / g is the sample before: the next one out is 0, then it rises)
+  v->age = -std::max(int(ears(*v, l, d)), 0);
+  v->left = -v->age + std::min(int(7.f / std::max(slow, 1.f) * fs_), int(2.f * fs_)) + 64;
+}
+
+template <class V> float Clatter::ears(V& v, const Landing& l, float d) const {
   const float far = d / kC * fs_;
   float least = 1e9f, delay[2];
   for (int e = 0; e < 2; ++e) {
@@ -72,12 +113,68 @@ void Clatter::start(const Landing& l) {
     delay[e] = far + kHead * round / kC * fs_;
     least = std::min(least, delay[e]);
     const float alpha = 1.05f + 0.95f * std::cos(th * 1.2f);
-    v->b0[e] = std::sqrt(0.5f) * (headK_ + alpha) / (headK_ + 1.f);
-    v->b1[e] = std::sqrt(0.5f) * (headK_ - alpha) / (headK_ + 1.f);
+    v.b0[e] = std::sqrt(0.5f) * (headK_ + alpha) / (headK_ + 1.f);
+    v.b1[e] = std::sqrt(0.5f) * (headK_ - alpha) / (headK_ + 1.f);
   }
-  v->age = -std::max(int(least), 0);
-  for (int e = 0; e < 2; ++e) v->wait[e] = std::clamp(int(delay[e] - least), 0, 63);
-  v->left = -v->age + std::min(int(7.f / std::max(slow, 1.f) * fs_), int(2.f * fs_)) + 64;
+  for (int e = 0; e < 2; ++e) v.wait[e] = std::clamp(int(delay[e] - least), 0, 63);
+  return least;
+}
+
+void Clatter::slide(const Landings& s, float* L, float* R, int n) {
+  for (Drag& g : drag_) g.to = 0.f;
+  for (int k = 0; k < std::min(s.sliding, Landings::kSliding); ++k) {
+    const Landing& l = s.slide[k].plate;
+    Drag* g = nullptr;
+    for (Drag& q : drag_) if (q.id == s.slide[k].id) g = &q;
+    if (!g) {
+      for (Drag& q : drag_) if (q.id < 0) { g = &q; break; }
+      if (!g) continue;  // (all still fading: its turn comes)
+      *g = Drag{};
+      g->id = s.slide[k].id;
+      const Ring r = ring([&] { Landing at = l; at.speed = 3.f; return at; }());
+      float all = 0.f;
+      for (int i = 0; i < kTones; ++i) {
+        if (r.pa[i] <= 0.f || r.hz[i] > 0.4f * fs_) continue;
+        // (pressed on the road along its length: a loss of 0.25, a prior)
+        const float w = 2.f * kPi * r.hz[i] / fs_, q = std::exp(-0.125f * w), q2 = q * q;
+        g->a1[i] = 2.f * q * std::cos(w);
+        g->a2[i] = q2;
+        const float heard = r.pa[i] * r.pa[i] / r.decay[i];
+        g->b[i] = heard * (1.f - q2) * (1.f - 2.f * q2 * std::cos(2.f * w) + q2 * q2) / (1.f + q2);
+        all += heard;
+      }
+      for (float& b : g->b) b = all > 0.f ? std::sqrt(b / all) : 0.f;  // (a unit knock leaves unit energy among them)
+    }
+    const float d = std::max(std::sqrt(l.x * l.x + l.y * l.y + l.z * l.z), 1.f);
+    ears(*g, l, d);
+    g->to = scrape(l) / d;
+    g->rate = std::clamp(l.speed * 500.f, 50.f, 0.5f * fs_);  // (a knock each 2 mm, as the crash's scrape)
+  }
+  const float k = 1.f - std::exp(-1.f / (0.02f * fs_));
+  for (Drag& g : drag_) {
+    if (g.id < 0) continue;
+    const float each = std::sqrt(fs_ / std::max(g.rate, 1.f)), odds = g.rate / fs_;
+    for (int i = 0; i < n; ++i, ++g.age) {
+      g.level += k * (g.to - g.level);
+      const float in = unit() < odds ? (unit() < 0.5f ? -1.f : 1.f) * each * g.level : 0.f;
+      float sum = 0.f;
+      for (int m = 0; m < kTones; ++m) {
+        const float y = g.b[m] * in + g.a1[m] * g.y1[m] - g.a2[m] * g.y2[m];
+        g.y2[m] = g.y1[m];
+        g.y1[m] = std::fabs(y) < 1e-12f ? 0.f : y;
+        sum += y;
+      }
+      g.past[g.age & 63] = sum;
+      for (int e = 0; e < 2; ++e) {
+        const float x = g.age >= g.wait[e] ? g.past[(g.age - g.wait[e]) & 63] : 0.f;
+        g.y[e] = g.b0[e] * x + g.b1[e] * g.x[e] - headA1_ * g.y[e] + 1e-18f;
+        g.x[e] = x;
+        (e == 0 ? L : R)[i] += g.y[e];
+      }
+    }
+    if (g.age > 1 << 24) g.age = 64 + (g.age & 63);  // (never past what an int holds)
+    if (g.to == 0.f && g.level < 1e-5f) g.id = -1;
+  }
 }
 
 void Clatter::process(const Landings& s, float* L, float* R, int n) {
@@ -87,6 +184,7 @@ void Clatter::process(const Landings& s, float* L, float* R, int n) {
     for (uint32_t k = fresh; k > 0; --k) start(s.recent[(s.count - k) % uint32_t(Landings::kKept)]);
     seen_ = s.count;
   }
+  slide(s, L, R, n);
   for (Voice& v : voice_) {
     if (v.left <= 0) continue;
     for (int i = 0; i < n && v.left > 0; ++i, --v.left, ++v.age) {

@@ -80,3 +80,58 @@ TEST_CASE("landings are heard where they are, once, and die away") {
   for (int b = 0; b < 40; ++b) c.process(s, L.data(), R.data(), 256);
   for (float v : L) CHECK(v == 0.f);
 }
+
+TEST_CASE("a landed board slaps loudly, as no more than a hundredth of its fall, and is low") {
+  Landing b; b.x = 5; b.length = 1.6f; b.width = 1.2f; b.thick = 0.004f; b.speed = 5.f; b.board = true;
+  const Clatter::Ring r = Clatter::ring(b);
+  double joules = 0, most = 0, low = 0, all = 0;
+  for (int i = 0; i < Clatter::kTones; ++i) {
+    const double e = r.pa[i] * r.pa[i] / 2 / 415. * 6.2832 / (2. * r.decay[i]);
+    joules += e; most += r.pa[i]; all += e;
+    if (r.hz[i] < 1000.f) low += e;
+  }
+  const double fall = Clatter::kilos(b) * 25. / 6.;
+  MESSAGE("a board landing: at most " << 20 * std::log10(most / 20e-6) << " dB at 1 m, tones " << r.hz[0] << " to " << r.hz[5] << " Hz, " << 100 * low / all << " % below 1 kHz");
+  CHECK(joules == doctest::Approx(0.01 * fall).epsilon(0.02));
+  CHECK(20 * std::log10(most / 20e-6) < 140.);
+  CHECK(r.hz[0] > 40.f);
+  Landing grass = b; grass.soft = true;
+  CHECK(hear(grass).peakL < hear(b).peakL);
+}
+
+TEST_CASE("a sliding piece is heard as long as it slides, more the faster, and where it is") {
+  auto drag = [](Landing l, float sec, double* after = nullptr) {
+    Clatter c(48000.f);
+    Landings s; s.sliding = 1; s.slide[0] = {l, 7};
+    std::vector<float> L(256), R(256);
+    double el = 0, er = 0;
+    int n = 0;
+    for (int b = 0; b < int(sec * 187.5f); ++b) {
+      std::fill(L.begin(), L.end(), 0.f); std::fill(R.begin(), R.end(), 0.f);
+      c.process(s, L.data(), R.data(), 256);
+      if (b < 40) continue;
+      for (int i = 0; i < 256; ++i) { el += double(L[size_t(i)]) * L[size_t(i)]; er += double(R[size_t(i)]) * R[size_t(i)]; ++n; }
+    }
+    s.sliding = 0;
+    double end = 0;
+    for (int b = 0; b < 100; ++b) {
+      std::fill(L.begin(), L.end(), 0.f); std::fill(R.begin(), R.end(), 0.f);
+      c.process(s, L.data(), R.data(), 256);
+      if (b >= 95) for (float v : L) end += double(v) * v;
+    }
+    if (after) *after = end;
+    return std::make_pair(std::sqrt(el / n), std::sqrt(er / n));
+  };
+  double after = 1;
+  const auto slow = drag(shard(4, 0, 5), 2.f, &after), fast = drag(shard(4, 0, 10), 2.f), left = drag(shard(0, 4, 10), 2.f), right = drag(shard(0, -4, 10), 2.f), far = drag(shard(16, 0, 10), 2.f);
+  CHECK(after == 0.);
+  CHECK(fast.first / slow.first == doctest::Approx(std::pow(2.f, 0.85f)).epsilon(0.12));
+  CHECK(left.first > 1.3 * left.second);
+  CHECK(right.second > 1.3 * right.first);
+  CHECK(fast.first / far.first == doctest::Approx(4.).epsilon(0.12));
+  CHECK(fast.first == doctest::Approx(Clatter::scrape(shard(4, 0, 10)) / 4. * std::sqrt(0.5)).epsilon(0.35));
+  Landing b; b.x = 1; b.length = 1.6f; b.width = 1.2f; b.thick = 0.004f; b.speed = 10.f; b.board = true;
+  Landing w = b; w.board = false; w.length = 1.4f; w.width = 0.35f; w.thick = 0.03f;
+  auto dB = [](double p) { return 20 * std::log10(p / 20e-6); };
+  MESSAGE("sliding at 10 m/s, 1 m off: a 15 cm shard " << dB(Clatter::scrape(shard(1, 0, 10))) << " dB, a wing " << dB(Clatter::scrape(w)) << ", a board " << dB(Clatter::scrape(b)));
+}

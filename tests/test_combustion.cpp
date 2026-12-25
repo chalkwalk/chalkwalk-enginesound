@@ -292,3 +292,36 @@ TEST_CASE("a_late_burn_leaves_hotter_gas") {
   CHECK(r > 1.08f);
   CHECK(r < 1.22f);
 }
+
+TEST_CASE("a_damaged_engine_misses_as_often_as_it_has_lost_power_and_turns_lumpy") {
+  struct Run { Combustion::CycleCounts n; double level = 0, low = 0; };
+  auto run = [](const EngineSpec& e, const ExhaustSpec& x, float power) {
+    Vehicle v(e, test::hatch(), FS);
+    v.reset(3000.f, 0, true);
+    Controls c; c.external = true; c.externalRpm = 3000.f; c.throttle = 1.f; c.gear = 2; c.externalPower = power;
+    v.setControls(c);
+    auto net = Network::build(e, x, FS, 2);
+    Combustion comb(e, FS);
+    std::vector<float> out;
+    for (int i = 0; i < int(4.f * FS); ++i) {
+      const auto& s = v.step();
+      comb.pre(s, *net); net->tick(); comb.post(s, *net);
+      if (i > int(0.5f * FS)) out.push_back(net->radiated(0));
+    }
+    Run r; r.n = comb.cycles(); r.level = rms(out);
+    // what lies under the firing (100 Hz for a four at 3000 rpm): nothing, if all fire alike
+    size_t n; const auto m = spectrum(out, n);
+    double low = 0, all = 0;
+    for (size_t k = 1; k < m.size(); ++k) { const double f = k * FS / n; all += m[k]; if (f > 15. && f < 90.) low += m[k]; }
+    r.low = low / all;
+    return r;
+  };
+  const EngineSpec e = test::i4();
+  const ExhaustSpec x = test::exhaustI4();
+  const Run well = run(e, x, 1.f), ill = run(e, x, 0.6f), worse = run(e, x, 0.3f);
+  CHECK(well.n.hurt == 0);
+  CHECK(double(ill.n.hurt) / double(ill.n.hurt + ill.n.fired) == doctest::Approx(0.4).epsilon(0.1));
+  CHECK(double(worse.n.hurt) / double(worse.n.hurt + worse.n.fired) == doctest::Approx(0.7).epsilon(0.1));
+  MESSAGE("under the firing order: " << 100 * well.low << " % of a sound engine's exhaust, " << 100 * ill.low << " % at 0.6 of its power; level " << 20 * std::log10(ill.level / well.level) << " dB");
+  CHECK(ill.low > 4. * well.low);
+}

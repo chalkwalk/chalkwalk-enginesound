@@ -27,6 +27,9 @@ struct CombustionParams {
 // (sin² lift) and the cylinder empties through it into its header as a Norton
 // source, its pressure updated from the valve flow and piston motion. Pulse
 // shape, amplitude and brightness follow load and rpm from that physics.
+// A damaged engine (EngineState::whole) misses: as many of its cycles as it has lost power, in as few cylinders as that takes, side by
+// side from the front of the first bank, as when a gasket goes between them and water gets in (which ones: a prior). They
+// are fed all the same, and what they do not burn goes on into the exhaust (Afterburn).
 class Combustion : public Layer {
  public:
   Combustion(const EngineSpec&, float fs, CombustionParams = {}, const ExhaustSpec& = {});
@@ -45,7 +48,7 @@ class Combustion : public Layer {
   // Debug: gauge pressure at EVO of the last cycles of cylinder 0 (ring).
   const std::vector<float>& evoLog() const { return evoLog_; }
   // cycles since construction: fired, misfired lean, rich, by dilution, spark cut
-  struct CycleCounts { long fired = 0, lean = 0, rich = 0, diluted = 0, spark = 0, noFuel = 0; };
+  struct CycleCounts { long fired = 0, lean = 0, rich = 0, diluted = 0, spark = 0, noFuel = 0, hurt = 0; };
   const CycleCounts& cycles() const { return counts_; }
   // the exhaust's unburnt fuel and its pops (DESIGN §6.1.1)
   Afterburn& afterburn() { return after_; }
@@ -80,6 +83,7 @@ class Combustion : public Layer {
   CombustionParams prm_;
   float fs_, dt_;
   std::vector<float> fire_;
+  std::vector<int> ill_;  // the order in which damage takes the cylinders
   std::vector<Cyl> cyl_;
   float dv_, portArea_, inletArea_ = 0, evo_ = 0, evc_ = 0;  // seat to seat, deg
   float refill_ = 0, exhaustKgS_ = 0, flowAlpha_ = 0;

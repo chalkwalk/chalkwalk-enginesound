@@ -63,6 +63,13 @@ Combustion::Combustion(const EngineSpec& e, float fs, CombustionParams p, const 
   if ((int)fire_.size() != e.cylinders) fire_.assign(e.cylinders, 0.f);
   cyl_.assign(e.cylinders, {});
   for (auto& c : cyl_) c.film = -1.f;
+  ill_.assign(size_t(e.cylinders), 0);
+  {
+    int at = 0;
+    for (int b = 0; b < 2; ++b)
+      for (int c = 0; c < e.cylinders; ++c)
+        if ((c < int(e.bank.size()) ? e.bank[size_t(c)] : 0) == b) ill_[size_t(c)] = at++;
+  }
   // each cylinder's fixed charge difference, from the seed (its own stream, so
   // the cycle-by-cycle draws are unchanged)
   {
@@ -158,9 +165,16 @@ void Combustion::pre(const EngineState& s, Network& net) {
       const float phi = k.air > 0.f ? k.fuel * kAfr / k.air : 0.f;
       const float f = flameSpeedRatio(xr);
       const bool diluted = uni() < misfireChance(f);
-      k.fired = s.running && !s.sparkCut && k.fuel > 0.f && phi >= Afterburn::leanLimit(kChargeK) &&
+      bool hurt = false;
+      if (s.whole < 1.f) {
+        const float lost = (1.f - std::max(s.whole, 0.f)) * float(e_.cylinders);  // cylinders' worth
+        const int ill = int(std::ceil(lost));
+        hurt = ill_[size_t(c)] < ill && uni() * float(ill) < lost;
+      }
+      k.fired = !hurt && s.running && !s.sparkCut && k.fuel > 0.f && phi >= Afterburn::leanLimit(kChargeK) &&
                 phi <= kRichMisfire && !diluted;
       if (k.fired) ++counts_.fired;
+      else if (hurt) ++counts_.hurt;
       else if (k.fuel <= 0.f || !s.running) ++counts_.noFuel;
       else if (s.sparkCut) ++counts_.spark;
       else if (phi < Afterburn::leanLimit(kChargeK)) ++counts_.lean;
