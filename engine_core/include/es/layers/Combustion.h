@@ -42,6 +42,7 @@ class Combustion : public Layer {
   // Torque on the crank as of the last pre() (N·m): each cylinder's gauge
   // pressure times dV/dθ, and the reciprocating parts' inertia, −m·ω²·x′·x″
   float crankTorque() const { return crankTorque_; }
+  float recipMass() const { return recipMass_; }  // kg, one piston and its share of the rod
   // N, on the block from the reciprocating parts' inertia, all cylinders, upright and sideways
   float shakeUp() const { return shakeUp_; }
   float shakeSide() const { return shakeSide_; }
