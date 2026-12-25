@@ -77,7 +77,7 @@ TEST_CASE("wipers_are_heard_low_and_flip_at_each_end") {
   CHECK(part(0.556f, 0.586f) > 2. * part(0.75f, 0.9f));
 }
 
-TEST_CASE("rain_reaches_the_ears_most_in_a_closed_car") {
+TEST_CASE("rain_is_heard_under_a_roof_and_in_an_open_car") {
   auto heard = [](float mmH, bool closed, bool adapts) {
     Synth s(FS);
     s.requestConfig(test::config(test::i4(), test::exhaustI4()));
@@ -100,7 +100,33 @@ TEST_CASE("rain_reaches_the_ears_most_in_a_closed_car") {
   const auto dry = heard(0.f, true, false), wet = heard(6.f, true, false), open = heard(6.f, false, false), raised = heard(6.f, true, true);
   MESSAGE("dry " << dry << ", rain " << wet << ", open car " << open << ", with the ear " << raised);
   CHECK(wet > 5. * dry);
-  CHECK(wet > 2. * open);  // (open: past the air alone, 8 dB down)
+  // (open: no roof drums, but the rain round it is heard: 43 dB outdoors against 42 under the roof)
+  CHECK(open > 0.7 * wet);
+  CHECK(open < 2. * wet);
   CHECK(raised > 5. * wet);
   CHECK(raised < 10.5 * wet);
+}
+
+TEST_CASE("rain_round_a_car_is_heard_outside_it_as_loud_as_measured") {
+  // at the game's 6 mm/h: 43 dB(A) on open ground, 52 under trees, 56 among buildings; twice as many ways between
+  CHECK(Rain::roundDb({6.f, 0, 0, 0.f, 0.f}) == doctest::Approx(42.6).epsilon(0.01));
+  CHECK(Rain::roundDb({6.f, 0, 0, 1.f, 0.f}) == doctest::Approx(51.9).epsilon(0.01));
+  CHECK(Rain::roundDb({6.f, 0, 0, 0.f, 1.f}) == doctest::Approx(55.9).epsilon(0.01));
+  Rain w(FS);
+  std::vector<float> l, r;
+  for (int i = 0; i < int(8.f * FS); ++i) {
+    w.next({6.f, 0.f, 0.f, 1.f, 0.f});
+    if (i > int(5.f * FS)) { l.push_back(w.around(0)); r.push_back(w.around(1)); }
+  }
+  double both = 0;
+  for (size_t i = 0; i < l.size(); ++i) both += double(l[i]) * r[i];
+  MESSAGE("under trees " << dB(rms(l)) << " and " << dB(rms(r)) << " dB, below 500 Hz " << dB(below(l, 500.f)));
+  CHECK(dB(rms(l)) == doctest::Approx(51.9).epsilon(0.02));
+  CHECK(dB(rms(r)) == doctest::Approx(51.9).epsilon(0.02));
+  CHECK(std::fabs(both) / double(l.size()) < 0.2 * rms(l) * rms(r));  // (from all sides)
+  CHECK(below(l, 500.f) < 0.5 * rms(l));
+  // it stops with the rain
+  float most = 0;
+  for (int i = 0; i < int(8.f * FS); ++i) { w.next({}); if (i > int(7.5f * FS)) most = std::max(most, std::fabs(w.around(0))); }
+  CHECK(most < 1e-5f);
 }

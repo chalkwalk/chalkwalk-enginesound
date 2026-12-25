@@ -199,8 +199,10 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
     float l, r;
     I.listener->process(I.src.data(), l, r, othersL_[size_t(i)], othersR_[size_t(i)]);
     const float body = seat * (I.structure->atEar() + I.crash->atEar() + (shut ? I.rain->atEar() : 0.f));  // through the seat and floor, past the listener's air
-    L[i] = l + body;
-    R[i] = r + body;
+    // the rain round it, from every side (shut in, a car's own roof drowns what little comes through)
+    const bool out = !(shut && seat > 0.f);
+    L[i] = l + body + (out ? I.rain->around(0) : 0.f);
+    R[i] = r + body + (out ? I.rain->around(1) : 0.f);
   }
   m.state = I.vehicle->state();
   m.layerCount = int(I.layers.size());

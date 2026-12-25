@@ -40,8 +40,8 @@ struct Blow {
 struct Hearing { float dull = 0, ring = 0; };
 
 // Rain, from the same: how much falls, how fast its drops meet the windscreen (m/s, square on), and the wipers' speed
-// (sweeps a second, + going up; 0 at rest).
-struct RainOnCar { float mmH = 0, onScreen = 0, wiper = 0; };
+// (sweeps a second, + going up; 0 at rest). Round the car: how much of what the rain falls on is leaves, or roofs and walls (0 .. 1).
+struct RainOnCar { float mmH = 0, onScreen = 0, wiper = 0, leaves = 0, walls = 0; };
 
 struct Controls {
   float throttle = 0, brake = 0, clutch = 1;  // clutch 1 = engaged (pedal up)

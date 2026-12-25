@@ -9,6 +9,18 @@ constexpr float kAbsorb = 1.6f;                      // m² of the cabin's (prio
 constexpr float kSweepPa = 2e-3f, kFlipPa = 1.2e-2f;  // 40 and 56 dB: priors
 constexpr float kRing = 0.25f;
 float fall(float mm) { return 9.65f - 10.3f * std::exp(-0.6f * mm); }
+// as much in every third of an octave (P. Kellet's three poles), between two corners
+float pinkish(float* s, float x, float lp, float hp) {
+  s[0] = 0.99765f * s[0] + x * 0.0990460f;
+  s[1] = 0.96300f * s[1] + x * 0.2965164f;
+  s[2] = 0.57000f * s[2] + x * 1.0526913f;
+  const float p = s[0] + s[1] + s[2] + x * 0.1848f;
+  s[3] += lp * (p - s[3]);
+  const float was = s[4];
+  s[4] += lp * (s[3] - s[4]);
+  s[5] = hp * (s[5] + s[4] - was);
+  return s[5];
+}
 }  // namespace
 
 Rain::Rain(float fs) : fs_(fs) {
@@ -24,6 +36,14 @@ Rain::Rain(float fs) : fs_(fs) {
   for (int k = 0, i = 0; k < kSizes; ++k) {
     while (i < kFine - 1 && sum[i + 1] < perM2_ * (float(k) + 0.5f) / kSizes) ++i;
     size_[k] = (1.f + (float(i) + 0.5f) * step) * 1e-3f;
+  }
+  hissLp_ = 1.f - std::exp(-2.f * kPi * 6000.f / fs_);
+  hissHp_ = std::exp(-2.f * kPi * 500.f / fs_);
+  {
+    double e = 0.;
+    for (int i = 0; i < 8000; ++i) { const double y = pinkish(hs_[0], i == 0 ? 1.f : 0.f, hissLp_, hissHp_); e += y * y; }
+    hissGain_ = float(1. / std::sqrt(e));
+    std::fill(hs_[0], hs_[0] + 6, 0.f);
   }
   build(roof_, 1.8f, 7.5f, 6.6f, 0.10f, 17000.f, 6.f, true);
   build(screen_, 0.8f, 12.5f, 200.f, 0.15f, 3500.f, 4.f, false);
@@ -95,7 +115,27 @@ float Rain::strike(Panel& p, float rate, float speed) {
   return y;
 }
 
+float Rain::roundDb(const RainOnCar& r) {
+  if (r.mmH <= 0.f) return -100.f;
+  const float lg = std::log10(r.mmH), walls = std::clamp(r.walls, 0.f, 1.f), leaves = std::clamp(r.leaves, 0.f, 1.f - walls);
+  auto e = [](float db) { return std::pow(10.f, 0.1f * db); };
+  return 10.f * std::log10((1.f - walls - leaves) * e(32.6f + 12.8f * lg) + leaves * e(45.4f + 8.37f * lg) + walls * e(48.f + 10.2f * lg));
+}
+
+void Rain::hiss(const RainOnCar& r) {
+  if (--hissIn_ < 0) { hissIn_ = 256; hissTo_ = r.mmH > 0.f ? 2e-5f * std::pow(10.f, 0.05f * roundDb(r)) : 0.f; }
+  hissAt_ += (hissTo_ - hissAt_) / (0.7f * fs_);
+  if (hissAt_ < 1e-6f) { round_[0] = round_[1] = 0.f; return; }
+  const float odds = 1200.f / fs_;
+  const float drop = unit() < odds ? std::sqrt(0.1f / odds) * (unit() < 0.5f ? -1.f : 1.f) : 0.f, side = drop != 0.f ? unit() : 0.f;
+  // (a drop to one side or the other, the rest from everywhere)
+  const float a = std::sqrt(0.9f) * 1.7320508f;
+  round_[0] = hissAt_ * hissGain_ * pinkish(hs_[0], a * (2.f * unit() - 1.f) + drop * std::sqrt(2.f * side), hissLp_, hissHp_);
+  round_[1] = hissAt_ * hissGain_ * pinkish(hs_[1], a * (2.f * unit() - 1.f) + drop * std::sqrt(2.f - 2.f * side), hissLp_, hissHp_);
+}
+
 void Rain::next(const RainOnCar& r) {
+  hiss(r);
   if (r.mmH > 0.f) left_ = kRing;
   const float turn = r.wiper;
   float wipers = 0.f;

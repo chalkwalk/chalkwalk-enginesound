@@ -17,6 +17,10 @@ namespace es {
 //  - Driving, the windscreen meets more drops and harder: 42 dB(A) at rest, some 25 dB more at 30 m/s.
 //  - Wipers: what of them is heard inside lies below 500 Hz, with peaks near 300 and 500 (a maker's article in VTE,
 //    March 2022). How loud the sweep and the blade's flip at each end are: priors.
+//  - The rain falling round the car, heard outside it: 32.6 + 12.8 lg R dB(A) on gravel, 45.4 + 8.4 lg R under trees, 48 + 10.2 lg R among
+//    buildings (R mm/h; nights at three places in Japan over two months, Kobe University, da.lib.kobe-u.ac.jp 90009294, its figure 9), level
+//    from 1 to 4 kHz in thirds of an octave, 4 dB down at 500 Hz and 10 at 8 kHz (its figure 11). Tarmac and grass are taken for gravel.
+//    A tenth of it is single drops near by (a prior).
 class Rain : public Layer {
  public:
   explicit Rain(float fs);
@@ -28,6 +32,8 @@ class Rain : public Layer {
   RadiatorTap pointTap(int) const override { return {0.2f, 0.f, 1.2f, false}; }
   float cabin() const { return cabin_; }  // Pa at the ears inside a closed car
   float atEar() const { return gate() * cabin_; }
+  static float roundDb(const RainOnCar&);  // dB(A), outside
+  float around(int ear) const { return gate() * round_[ear]; }  // Pa, from all sides
 
  private:
   static constexpr int kBands = 24, kSizes = 64, kKinds = 3;
@@ -39,6 +45,7 @@ class Rain : public Layer {
   void build(Panel&, float area, float mass, float stiffness, float loss, float coincidence, float edge, bool lined);
   float strike(Panel&, float rate, float speed);  // Pa; rate: drops a second; speed: 0 their own, else m/s
   float unit();
+  void hiss(const RainOnCar&);
   float fs_, out_ = 0, cabin_ = 0;
   Panel roof_, screen_;
   float size_[kSizes];   // m: drops' diameters, equally likely
@@ -46,6 +53,8 @@ class Rain : public Layer {
   float left_ = 0;       // s of ringing still to come
   float wipe_ = 0, wiperLp_ = 0, wiperLp2_ = 0, flip_ = 1e9f, side_ = 0;
   uint32_t rng_ = 0x51f0a3cu;
+  float round_[2] = {}, hs_[2][6] = {}, hissGain_ = 1, hissLp_ = 0, hissHp_ = 0, hissAt_ = 0, hissTo_ = 0;
+  int hissIn_ = 0;
 };
 
 }  // namespace es
