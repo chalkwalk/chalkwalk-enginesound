@@ -29,6 +29,10 @@ namespace es {
 //    80 ms for a pane a foot square, 150 for two by three; then the crumbs tinkle, about 6.5 kHz, as they land. A windscreen's
 //    crack is a few sharp snaps in the same band. Priors: that a thousandth of the strain, and a ten-thousandth of the crumbs' fall, is heard;
 //    a windscreen 6 dB under a window.
+//  - Steam from a burst radiator (Blow::steam): some 80 g of it (DESIGN §17.9) leaves at the speed of sound in it, 470 m/s, and then slower as the
+//    pressure goes, in 1.2 s. Of a jet's power 2e-4 is heard (subsonic air jets: a NASA study, as summarised in a search), and that power goes as U^8, so the
+//    pressure heard as the square of the one inside. Then water spits on the hot exhaust. Priors: 12 dB kept in by the bonnet, the spitting's
+//    62 dB, how little of either gets into the cabin.
 // (The pieces' own fall: Clatter.h.)
 class Crash : public Layer {
  public:
@@ -65,6 +69,9 @@ class Crash : public Layer {
   float scrape_ = 0, quiet_ = 1e9f;
   uint32_t rng_ = 0x3b9aca07u;
   float unit();  // 0..1
+  float hiss(float since);  // the steam, Pa at 1 m, a sample on
+  float st_[3] = {}, stGain_ = 1.f, stLp_ = 0, stHp_ = 0;
+  uint32_t steamRng_ = 0x1f123bb5u;
   float glass();  // breaking, Pa at 1 m, a sample on
   static constexpr int kPanesHeard = 4;
   struct Shatter { float at = -1.f; bool cracks = false; } shatter_[kPanesHeard];  // s since each began (-1: none)
