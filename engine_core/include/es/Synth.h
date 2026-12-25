@@ -11,7 +11,7 @@
 
 namespace es {
 
-constexpr int kMaxLayers = 10;
+constexpr int kMaxLayers = 11;
 
 struct Meters {
   EngineState state;
@@ -49,6 +49,9 @@ class Synth {
   // how long the exhaust's heat takes to follow the load, s (3 in a car; a measuring bench doesn't wait)
   void setHeatLag(float s) { heatLag_.store(s); }
   void setMasterGain(float g) { masterGain_.store(g); }
+  // the ear's getting used to quiet: below 62 dB (above 200 Hz) the sound is slowly turned up, by at most 20 dB, and at once
+  // down again. A car with its engine stopped would else be silent beside the same car at full throttle (all priors)
+  void setEarAdapts(bool on) { adapts_.store(on); }
   void process(float* L, float* R, int n);               // RT thread
   bool readMeters(Meters& m) { return meters_.read(m); }
   static int layerCount() { return 9; }  // combustion, block, intake, turbo, tyres, motor, wind, rolling, structure
@@ -70,6 +73,8 @@ class Synth {
   static constexpr float kLimit = 1.2f;  // before the soft clip, which turns it into 0.83
   float limit_ = 1.f, limitBack_ = 0.f;
   std::atomic<float> heatLag_{3.f};
+  std::atomic<bool> adapts_{false};
+  float quietLp_ = 0.f, quietMs_ = 1.f, lift_ = 1.f;
   std::atomic<bool> closed_{false};
   std::atomic<float> mounts_{1.f}, bushes_{1.f};
   LayerControl layerCtl_[kMaxLayers];

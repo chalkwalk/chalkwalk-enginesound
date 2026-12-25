@@ -10,6 +10,7 @@
 #include "es/layers/Rolling.h"
 #include "es/layers/Structure.h"
 #include "es/layers/Tyres.h"
+#include "es/layers/Rain.h"
 #include "es/layers/Wind.h"
 #include <algorithm>
 #include <chrono>
@@ -21,6 +22,7 @@ struct Synth::Instance {
   std::shared_ptr<const CarConfig> cfg;
   std::unique_ptr<Vehicle> vehicle;
   Structure* structure = nullptr;  // heard past the listener
+  Rain* rain = nullptr;            // likewise
   Crash* crash = nullptr;          // likewise, in the cabin
   const Combustion* comb = nullptr;  // its crank torque turns the vehicle's crank
   std::unique_ptr<Network> net;
@@ -65,6 +67,7 @@ const char* Synth::layerName(int i) {
     case 7: return "rolling";
     case 8: return "structure";
     case 9: return "crash";
+    case 10: return "rain";
     default: return "?";
   }
 }
@@ -118,6 +121,9 @@ void Synth::pollConfig() {
   auto crash = std::make_unique<Crash>(fs_);  // 9: silent without an outside physics
   inst->crash = crash.get();
   inst->layers.push_back(std::move(crash));
+  auto rain = std::make_unique<Rain>(fs_);  // 10: likewise
+  inst->rain = rain.get();
+  inst->layers.push_back(std::move(rain));
   inst->firstLayer = cfg->engine.motor.fitted ? 4 : 0;  // (an electric car has no engine to run)
   std::vector<RadiatorTap> points;
   for (auto& ly : inst->layers)
@@ -138,6 +144,7 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
   }
   I.listener->setClosed(closed_.load());
   I.structure->setCar(mounts_.load(), bushes_.load(), closed_.load());
+  const bool shut = closed_.load();  // (no roof: the rain on the car is heard past the open air)
   const float seat = I.listenerPos == int(ListenerPos::Cabin) ? 1.f : 0.f;
   I.vehicle->setControls(c);
   bool anySolo = false;
@@ -191,7 +198,7 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
     }
     float l, r;
     I.listener->process(I.src.data(), l, r, othersL_[size_t(i)], othersR_[size_t(i)]);
-    const float body = seat * (I.structure->atEar() + I.crash->atEar());  // through the seat and floor, past the listener's air
+    const float body = seat * (I.structure->atEar() + I.crash->atEar() + (shut ? I.rain->atEar() : 0.f));  // through the seat and floor, past the listener's air
     L[i] = l + body;
     R[i] = r + body;
   }
@@ -240,9 +247,23 @@ void Synth::process(float* L, float* R, int n) {
       }
     }
   }
-  const float g = masterGain_.load();
+  const float before = lift_;
+  if (adapts_.load()) {
+    const float a = 1.f - std::exp(-2.f * float(M_PI) * 200.f / fs_), b = 1.f / (0.2f * fs_);
+    for (int i = 0; i < n; ++i) {
+      const float x = 0.5f * (L[i] + R[i]);
+      quietLp_ += a * (x - quietLp_);
+      quietMs_ += b * ((x - quietLp_) * (x - quietLp_) - quietMs_);
+    }
+    const float want = std::clamp(0.0252f / std::sqrt(std::max(quietMs_, 1e-12f)), 1.f, 10.f);  // (62 dB)
+    lift_ += (want - lift_) * (1.f - std::exp(-float(n) / fs_ / (want < lift_ ? 0.05f : 2.f)));
+  } else {
+    lift_ = 1.f;
+  }
+  const float gain = masterGain_.load();
   float pl = 0, pr = 0;
   for (int i = 0; i < n; ++i) {
+    const float g = gain * (before + (lift_ - before) * float(i + 1) / float(n));  // (in one line, so that it does not click)
     // a kerb in the cabin is 20 dB over the engine: past kLimit both ears are turned down together, at once, and
     // let back over a quarter of a second, so that the clip after it does not fold the engine's note into the kerb's
     const float most = std::max(std::fabs(L[i]), std::fabs(R[i])) * g;

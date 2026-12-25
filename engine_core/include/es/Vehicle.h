@@ -34,6 +34,10 @@ struct Blow {
   bool bag = false;  // the driver's airbag has fired
 };
 
+// Rain, from the same: how much falls, how fast its drops meet the windscreen (m/s, square on), and the wipers' speed
+// (sweeps a second, + going up; 0 at rest).
+struct RainOnCar { float mmH = 0, onScreen = 0, wiper = 0; };
+
 struct Controls {
   float throttle = 0, brake = 0, clutch = 1;  // clutch 1 = engaged (pedal up)
   int gear = 0;                               // 0 = neutral
@@ -52,6 +56,7 @@ struct Controls {
   TyreContact tyres[4];  // FL, FR, RL, RR (external mode only)
   float airSpeedMs = 0, dragArea = 0;  // the air past the car, and its CdA in m² (external mode only)
   Blow blow;                           // (external mode only)
+  RainOnCar rain;                      // (likewise)
 };
 
 // Per-sample snapshot of the engine, read by every sound layer.
@@ -76,6 +81,7 @@ struct EngineState {
   bool motorOn[2] = {true, true}, motorTurns[2] = {true, true};
   float airSpeedMs = 0, dragArea = 0;  // likewise
   Blow blow;
+  RainOnCar rain;
 };
 
 class Vehicle {
