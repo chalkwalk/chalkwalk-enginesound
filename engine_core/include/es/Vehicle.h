@@ -34,6 +34,9 @@ struct Blow {
   bool bag = false;  // the driver's airbag has fired
 };
 
+// The listener's ears after a blow or a bang: how dull they are, and how loud they ring (0 .. 1 each)
+struct Hearing { float dull = 0, ring = 0; };
+
 // Rain, from the same: how much falls, how fast its drops meet the windscreen (m/s, square on), and the wipers' speed
 // (sweeps a second, + going up; 0 at rest).
 struct RainOnCar { float mmH = 0, onScreen = 0, wiper = 0; };
@@ -56,6 +59,7 @@ struct Controls {
   TyreContact tyres[4];  // FL, FR, RL, RR (external mode only)
   float airSpeedMs = 0, dragArea = 0;  // the air past the car, and its CdA in m² (external mode only)
   Blow blow;                           // (external mode only)
+  Hearing hearing;
   RainOnCar rain;                      // (likewise)
 };
 

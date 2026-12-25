@@ -75,6 +75,8 @@ class Synth {
   std::atomic<float> heatLag_{3.f};
   std::atomic<bool> adapts_{false};
   float quietLp_ = 0.f, quietMs_ = 1.f, lift_ = 1.f;
+  void hurt(float* L, float* R, int n);  // Controls::hearing
+  float dull_ = 0.f, ring_ = 0.f, muffle_[4] = {0, 0, 0, 0}, ringAt_[2] = {0, 0};
   std::atomic<bool> closed_{false};
   std::atomic<float> mounts_{1.f}, bushes_{1.f};
   LayerControl layerCtl_[kMaxLayers];

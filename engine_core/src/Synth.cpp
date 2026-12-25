@@ -277,11 +277,34 @@ void Synth::process(float* L, float* R, int n) {
     pl = std::max(pl, std::fabs(L[i]));
     pr = std::max(pr, std::fabs(R[i]));
   }
+  hurt(L, R, n);
   m.peakL = pl;
   m.peakR = pr;
   m.blockMicros = std::chrono::duration<double, std::micro>(Clock::now() - tStart).count();
   meters_.write(m);
   swapState_.write(m.state);
+}
+
+// ears dulled by a blow: treble gone (down to 450 Hz) and 14 dB off the rest; and ringing, a tone of its own in each ear, near
+// 5 kHz (such ringing is mostly matched above 3) and faint, 36 dB under full scale (its pitch and level: priors)
+void Synth::hurt(float* L, float* R, int n) {
+  const Hearing to = ctl_.hearing;
+  if (to.dull <= 1e-4f && to.ring <= 1e-4f && dull_ <= 1e-3f && ring_ <= 1e-3f) { dull_ = ring_ = 0.f; return; }
+  const float near_ = 1.f - std::exp(-1.f / (0.02f * fs_)), turn[2] = {5150.f / fs_, 5290.f / fs_};
+  const float cut = 18000.f * std::pow(450.f / 18000.f, dull_), a = 1.f - std::exp(-2.f * float(M_PI) * cut / fs_);
+  for (int i = 0; i < n; ++i) {
+    dull_ += (to.dull - dull_) * near_;
+    ring_ += (to.ring - ring_) * near_;
+    const float quiet = 1.f - 0.8f * dull_, in = std::min(20.f * dull_, 1.f);
+    for (int c = 0; c < 2; ++c) {
+      float& x = c ? R[i] : L[i];
+      muffle_[c] += a * (x - muffle_[c]);
+      muffle_[2 + c] += a * (muffle_[c] - muffle_[2 + c]);
+      ringAt_[c] += turn[c];
+      if (ringAt_[c] >= 1.f) ringAt_[c] -= 1.f;
+      x = (x + (muffle_[2 + c] - x) * in) * quiet + 0.016f * ring_ * std::sin(2.f * float(M_PI) * ringAt_[c]);
+    }
+  }
 }
 
 }  // namespace es
