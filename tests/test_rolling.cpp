@@ -81,6 +81,17 @@ TEST_CASE("grass_rolls_quieter_and_gravel_louder_than_tarmac") {
 }
 
 // Gravel glued down with resin (priors): it rumbles as the loose bed does, without its stones' clicks
+// Shimoda et al. 1981: a pass-by on packed snow loses nothing below 200 Hz and most at 1 kHz
+TEST_CASE("snow_hushes_the_tyres_above_200_hz") {
+  const auto road = octaves(40.f, 0), snow = octaves(40.f, 5);
+  CHECK(std::fabs(snow[0] - road[0]) < 1.5);
+  CHECK(std::fabs(snow[1] - road[1]) < 1.5);
+  CHECK(snow[4] - road[4] < -14); CHECK(snow[4] - road[4] > -21);
+  for (int b = 2; b < 8; ++b) CHECK(snow[size_t(b)] - road[size_t(b)] < -3);
+  CHECK(Structure::roadDb(1, 20.f, 5) == doctest::Approx(Structure::roadDb(1, 20.f, 0)));
+  CHECK(Structure::roadDb(3, 20.f, 5) < Structure::roadDb(3, 20.f, 0) - 5.f);
+}
+
 TEST_CASE("glued_gravel_rumbles_without_the_crunch") {
   const auto road = octaves(80.f, 0), gravel = octaves(80.f, 3), glued = octaves(80.f, 4);
   CHECK(glued[2] - road[2] > 6);

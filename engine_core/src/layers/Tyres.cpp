@@ -41,8 +41,11 @@ float Tyres::normSlip(const TyreContact& t) {
   return std::max(std::fabs(t.slipRatio) / 0.12f, std::fabs(std::tan(t.slipAngle)) / 0.149f);
 }
 
+// ground that gives under a sliding tyre: grass, gravel, snow (which hisses as grass does: a prior)
+static bool loose(const TyreContact& t) { return t.surface == 2 || t.surface == 3 || t.surface == 5; }
+
 float Tyres::scrubDrive(const TyreContact& t) {
-  if (t.load <= 0.f || t.surface == 2 || t.surface == 3) return 0.f;
+  if (t.load <= 0.f || loose(t)) return 0.f;
   return smooth(1.f, 2.f, normSlip(t)) * smooth(1.f, 12.f, t.slipSpeed) * std::min(t.load / kFz0, 2.f);
 }
 
@@ -60,7 +63,7 @@ float Tyres::squealDrive(const TyreContact& t) {
 bool Tyres::silent(const TyreContact* t) const {
   for (int i = 0; i < 4; ++i)
     if (w_[i].sq > 1e-4f || w_[i].sc > 1e-4f || w_[i].off > 1e-4f || squealDrive(t[i]) > 0.f || scrubDrive(t[i]) > 0.f ||
-        ((t[i].surface == 2 || t[i].surface == 3) && t[i].load > 0.f && t[i].slipSpeed > 0.5f)) return false;
+        (loose(t[i]) && t[i].load > 0.f && t[i].slipSpeed > 0.5f)) return false;
   return true;
 }
 
@@ -69,7 +72,7 @@ void Tyres::next(const TyreContact* four) {
   for (int i = 0; i < 4; ++i) {
     Wheel& w = w_[i];
     const TyreContact& t = four[i];
-    const bool off = (t.surface == 2 || t.surface == 3) && t.load > 0.f;  // (glued gravel, 4: a slide scrubs, too rough to squeal)
+    const bool off = loose(t) && t.load > 0.f;  // (glued gravel, 4: a slide scrubs, too rough to squeal)
     const float sq = squealDrive(t);
     const float sc = scrubDrive(t);
     // (sliding only: `Rolling` has the rolling)

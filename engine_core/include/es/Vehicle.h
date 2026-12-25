@@ -16,7 +16,7 @@ struct CarSpec {
 };
 
 // One tyre's contact, from an outside physics (the race test bed), for the
-// tyre sound layer. surface: 0 tarmac, 1 kerb, 2 grass, 3 gravel, 4 glued gravel.
+// tyre sound layer. surface: 0 tarmac, 1 kerb, 2 grass, 3 gravel, 4 glued gravel, 5 snow.
 struct TyreContact {
   float slipSpeed = 0;   // m/s of sliding at the contact patch
   float slipRatio = 0, slipAngle = 0;  // -, rad

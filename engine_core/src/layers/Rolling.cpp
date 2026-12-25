@@ -21,6 +21,11 @@ constexpr float kBonded[8] = {11.f, 11.f, 10.f, 8.f, 2.f, -2.f, -3.f, -3.f};
 // A kerb, over smooth asphalt, dB per octave: the sine strips of es/Ridges.h were 5-7 dB louder from 250 Hz to 1 kHz
 // besides their tones, and 11-14 above; those were milled into the road, so a painted kerb is given 6 there (prior).
 constexpr float kKerb[8] = {0.f, 0.f, 5.f, 5.f, 4.f, 6.f, 6.f, 6.f};
+// Packed snow under a winter tyre, over dry asphalt, dB per octave: a car passing at 40 km/h, Fig. 4a of Shimoda, Ishibashi and Oshima,
+// J. Japanese Soc. Snow and Ice 43(3), 1981, read off by eye: nothing below 200 Hz, most at 1 kHz. (Its engine was running, so the tyres
+// alone may lose more. With spikes the two sounded alike on snow, inside the car: its Fig. 5.) Carried to other speeds as it is, and
+// taken for deep snow too (priors).
+constexpr float kSnow[8] = {0.f, 0.f, -5.f, -12.f, -18.f, -14.f, -11.f, -8.f};
 // Water on it, a standing film: splash above 600-1000 Hz, 10-20 dB in those bands; 8, 10 and 15 dB(A) in all by three
 // authors, none by a fourth (reviewed in TRL LR 601, 1973). Here 8 at 70 km/h, and rising 8 dB less per tenfold speed than the
 // dry road's (that report's own lorry tyres: 26 against 34). The split between bands, and in proportion to the film, are priors.
@@ -41,7 +46,7 @@ float Rolling::ridgeDb(float v, float height) {
 float Rolling::powerDb(int b, float v, int surface, float wet) {
   const float lg = std::log10(std::max(v, 0.1f) * 3.6f / 70.f);
   const float splash = surface <= 1 && wet > 0.f && kWet[b] > 0.f ? wet * std::max(kWet[b] + kWetSlope * lg, 0.f) : 0.f;
-  return kA[b] + kB[b] * lg + splash + (surface == 1 ? kKerb[b] : surface == 4 ? kBonded[b] : surface == 3 ? kGravel[b] : surface == 2 ? kGrass[b] : 0.f);
+  return kA[b] + kB[b] * lg + splash + (surface == 1 ? kKerb[b] : surface == 5 ? kSnow[b] : surface == 4 ? kBonded[b] : surface == 3 ? kGravel[b] : surface == 2 ? kGrass[b] : 0.f);
 }
 
 Rolling::Rolling(float fs) : fs_(fs), stoneDecay_(std::exp(-1.f / (kStoneS * fs))) {

@@ -29,11 +29,13 @@ constexpr float kTarmac = -9.f;
 constexpr float kKerb = 1.f;  // 10 dB over the road beside them, from 125 to 800 Hz (Ridges.h's figures), besides their tones
 constexpr float kGravel[Structure::kBands] = {6.f, 6.f, 4.f, 2.f}, kGrass[Structure::kBands] = {4.f, 1.f, -8.f, -13.f},
                 kBonded[Structure::kBands] = {4.f, 6.f, 6.f, 5.f};
+// Packed snow: inside the car nothing is lost below 200 Hz, and some 8 dB above (the paper of Rolling.cpp's kSnow, Fig. 5)
+constexpr float kSnowHigh = -8.f;
 constexpr int kEvery = 32;
 }  // namespace
 
 float Structure::roadDb(int b, float v, int surface) {
-  const float s = surface == 4 ? kBonded[b] : surface == 3 ? kGravel[b] : surface == 2 ? kGrass[b] : surface == 1 && b >= 2 ? kKerb : kTarmac;
+  const float s = surface == 5 ? kTarmac + (b == 3 ? kSnowHigh : 0.f) : surface == 4 ? kBonded[b] : surface == 3 ? kGravel[b] : surface == 2 ? kGrass[b] : surface == 1 && b >= 2 ? kKerb : kTarmac;
   return kRoad[b] + s + kPerDecade * std::log10(std::max(v, 0.1f) * 3.6f / 80.f);
 }
 
