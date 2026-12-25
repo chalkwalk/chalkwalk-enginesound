@@ -24,6 +24,12 @@ constexpr float kBagSense = 0.012f, kBagFill = 0.025f;  // s: from the blow to t
 constexpr float kBagPa = 2800.f;      // the cabin's air pressed by the bag, none leaking
 constexpr float kBagLeak = 0.08f;     // s: out through the car's vents (a prior)
 constexpr float kBagHiss = 350.f, kBagLast = 0.030f;  // Pa (145 dB, as loud as the crash) and s: the gas (priors)
+constexpr float kGlassHz[2] = {4600.f, 6500.f}, kGlassQ[2] = {1.8f, 1.8f};  // the break's band, the crumbs' (their widths: priors)
+constexpr float kStrainJ = 22000.f * 0.004f * Crash::kPane, kFallJ = 2500.f * 0.004f * Crash::kPane * 9.81f * 0.9f;  // 4 mm of glass, falling 0.9 m
+constexpr float kBreakTau = 0.125f / 4.6f;  // s: 20 dB down in the time between the two patents' panes
+constexpr float kFallAt = 0.36f, kFallWide = 0.13f;  // s: 0.6 to 0.9 m down, some of it by way of the door
+constexpr float kGlassFrom = 0.6f;   // m: the driver's ears to a window
+constexpr float kCrumbs = 7000.f;    // of 7 mm in a window
 constexpr float kInside = 600.f;    // Hz: above it the body keeps the highs out of the cabin
 }  // namespace
 
@@ -42,9 +48,17 @@ Crash::Crash(float fs) : fs_(fs) {
     in_[m] = std::min(1.f / heard, 14.f) / (1.f + std::pow(kHz[m] / kInside, 1.7f));  // inside, the panels push on a closed room: the lows whole
     push_[m] = 0.5f * (1.f - r * r) * (m & 1 ? -1.f : 1.f) * heard;  // a slow force: nothing at rest, and little below what a car is large enough to radiate
   }
+  for (int k = 0; k < 2; ++k) {  // (a unit click leaves unit energy)
+    const float w = 2.f * kPi * std::min(kGlassHz[k], 0.4f * fs_) / fs_, r = std::exp(-w / (2.f * kGlassQ[k])), r2 = r * r;
+    ga_[k][0] = 2.f * r * std::cos(w);
+    ga_[k][1] = r2;
+    gb_[k] = std::sqrt((1.f - r2) * (1.f - 2.f * r2 * std::cos(2.f * w) + r2 * r2) / (1.f + r2));
+  }
 }
 
 void Crash::hush() {
+  for (Shatter& s : shatter_) s.at = -1.f;
+  for (auto& y : gy_) y[0] = y[1] = 0.f;
   left_ = going_ = amp_ = scrape_ = f1_ = f2_ = x1_ = x2_ = out_ = cabin_ = 0.f;
   quiet_ = 1e9f;
   bagAt_ = -1.f;
@@ -61,6 +75,58 @@ void Crash::begin(float speed, float len, float amp) {
   if (at->at >= 0.f && at->amp > amp) return;
   at->at = 0.f; at->len = len; at->amp = amp; at->speed = speed;
   for (int k = 0; k < kFolds; ++k) { at->turn[k] = 0.f; at->size[k] = kFold[k] * (0.7f + 0.6f * unit()); at->high[k] = 0.5f + unit(); }
+}
+
+void Crash::shatter(bool cracks, float in) {
+  Shatter* at = &shatter_[0];
+  for (Shatter& s : shatter_) { if (s.at == -1.f) { at = &s; break; } if (s.at > at->at) at = &s; }  // (the oldest gives way)
+  *at = {-1e-6f - in, cracks};
+  if (at->at == -1.f) at->at = -0.999f;
+}
+
+float Crash::glass() {
+  const float dt = 1.f / fs_;
+  static const float toPa2 = 415.f / (2.f * kPi);  // W into the half space over the road, to Pa² at 1 m
+  float x[2] = {0.f, 0.f};
+  bool any = false;
+  auto chance = [&] { glassRng_ = glassRng_ * 1664525u + 1013904223u; return float(glassRng_ >> 8) * (1.f / 16777216.f); };
+  // clicks at random times, a power law's again over two decades, that carry so much energy a second
+  auto clicks = [&](float pa2, float rate) {
+    const float n = rate * dt;
+    if (n < 1e-5f || (n < 1.f && chance() >= n)) return 0.f;
+    static const float lo = std::pow(0.01f, 1.f - kAlpha), mean = [] {
+      const float a = 1.f - kAlpha, b = 2.f - kAlpha;
+      return a / b * (1.f - std::pow(0.01f, b)) / (1.f - std::pow(0.01f, a));
+    }();
+    const float e = std::pow(lo + (1.f - lo) * chance(), 1.f / (1.f - kAlpha)) / mean;
+    return (chance() < 0.5f ? -1.f : 1.f) * std::sqrt(pa2 / std::min(n, 1.f) * e);
+  };
+  for (Shatter& s : shatter_) {
+    if (s.at == -1.f) continue;
+    any = true;
+    s.at += dt;
+    if (s.at < 0.f) continue;
+    const float t = s.at;
+    if (s.cracks) {
+      x[0] += clicks(0.25f * 1e-3f * kStrainJ / kBreakTau * std::exp(-t / kBreakTau) * toPa2, 1500.f * std::exp(-t / 0.02f));  // (the snaps thin out)
+      if (t > 0.3f) s.at = -1.f;
+      continue;
+    }
+    if (t < 10.f * kBreakTau) x[0] += clicks(1e-3f * kStrainJ / kBreakTau * std::exp(-t / kBreakTau) * toPa2, 2.f * kCrumbs / 0.125f);
+    // they land about when a fall takes, the last by way of the seat and sill
+    const float u = (t - kFallAt) / (t < kFallAt ? kFallWide : 2.f * kFallWide), land = std::exp(-0.5f * u * u) / (1.5f * kFallWide * std::sqrt(2.f * kPi));
+    x[1] += clicks(1e-4f * kFallJ * land * toPa2, kCrumbs * land);
+    if (t > 1.6f) s.at = -1.f;
+  }
+  if (!any && std::fabs(gy_[0][0]) + std::fabs(gy_[1][0]) < 1e-9f) return 0.f;
+  float sum = 0.f;
+  for (int k = 0; k < 2; ++k) {
+    const float y = gb_[k] * x[k] + ga_[k][0] * gy_[k][0] - ga_[k][1] * gy_[k][1];
+    gy_[k][1] = gy_[k][0];
+    gy_[k][0] = std::fabs(y) < 1e-12f ? 0.f : y;
+    sum += y;
+  }
+  return sum;
 }
 
 float Crash::bag() {
@@ -97,12 +163,17 @@ float Crash::unit() {
 }
 
 void Crash::next(const Blow& b) {
-  if (!started_) { started_ = true; seen_ = b.count; bagWas_ = b.bag; }  // (a new engine's layer does not replay the last blow)
+  if (!started_) { started_ = true; seen_ = b.count; bagWas_ = b.bag; panes_ = b.panes; cracks_ = b.cracks; }  // (a new engine's layer does not replay the last blow)
   static const float pa = 20e-6f * std::pow(10.f, kPeakDb / 20.f) * kScale / kAtSpeed;  // Pa per m/s
   if (b.count < seen_) { seen_ = b.count; hush(); }  // (a car started afresh)
   if (b.bag && !bagWas_ && bagAt_ < 0.f) { bagAt_ = 0.f; room_ = hiss_ = hiss2_ = 0.f; std::fill(hp_, hp_ + 4, 0.f); }
   bagWas_ = b.bag;
   const float bang = bagAt_ >= 0.f ? bag() : 0.f;
+  // (several windows at one blow: 8 ms from each to the next, a prior)
+  for (int k = b.panes - panes_, i = 0; k > 0; --k, ++i) shatter(false, 0.008f * float(i));
+  if (b.cracks > cracks_) shatter(true, 0.f);
+  panes_ = b.panes; cracks_ = b.cracks;
+  const float glassy = glass();
   const float dt = 1.f / fs_;
   if (b.count != seen_) {
     seen_ = b.count;
@@ -166,7 +237,7 @@ void Crash::next(const Blow& b) {
     if (unit() < scrape_ * 500.f / fs_) click(pa * scrape_ * under);
     quiet_ = 0.f;
   }
-  if (quiet_ > 1.f) { out_ = 0.f; cabin_ = bang; return; }
+  if (quiet_ > 1.f) { out_ = glassy; cabin_ = bang + glassy / kGlassFrom; return; }
   quiet_ += dt;
   const float df = force - f2_, dx = x - x2_;
   x2_ = x1_; x1_ = x;
@@ -179,8 +250,8 @@ void Crash::next(const Blow& b) {
     sum += y;
     inside += in_[m] * y;
   }
-  out_ = sum;
-  cabin_ = inside + bang;
+  out_ = sum + glassy;
+  cabin_ = inside + bang + glassy / kGlassFrom;
 }
 
 }  // namespace es

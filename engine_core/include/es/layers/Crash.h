@@ -24,7 +24,12 @@ namespace es {
 //  - The airbag's bang, in the cabin only: some 60 litres of bag opening in 25 ms in a closed room of 3 m³ press its air
 //    up by 1.4 p V / Vroom, 2.8 kPa or 163 dB (published peaks: 160 to 170), which leaks away; and the gas rushing out of its inflator,
 //    a hiss (how loud and how long: priors). What lies below 40 Hz, which no loudspeaker here plays, is left out.
-// Not in: glass. (The pieces' own fall: Clatter.h.)
+//  - Glass (Blow::panes, cracks). Toughened glass holds its strain, 100 MPa pressed at the faces: 22 kJ in a cubic metre, some 35 J in a
+//    car's side window, all let go as it breaks. The patents of glass-break alarms put the sound in 3.8 to 5.5 kHz and its length at
+//    80 ms for a pane a foot square, 150 for two by three; then the crumbs tinkle, about 6.5 kHz, as they land. A windscreen's
+//    crack is a few sharp snaps in the same band. Priors: that a thousandth of the strain, and a ten-thousandth of the crumbs' fall, is heard;
+//    a windscreen 6 dB under a window.
+// (The pieces' own fall: Clatter.h.)
 class Crash : public Layer {
  public:
   explicit Crash(float fs);
@@ -39,6 +44,7 @@ class Crash : public Layer {
   float atEar() const { return gate() * cabin_; }  // through the body, Pa
 
   static constexpr float kPeakDb = 145.f, kAtSpeed = 13.4f;
+  static constexpr float kPane = 0.4f;  // m2, a car's side window
   static float seconds(float closing);  // how long a blow lasts
 
  private:
@@ -59,6 +65,13 @@ class Crash : public Layer {
   float scrape_ = 0, quiet_ = 1e9f;
   uint32_t rng_ = 0x3b9aca07u;
   float unit();  // 0..1
+  float glass();  // breaking, Pa at 1 m, a sample on
+  static constexpr int kPanesHeard = 4;
+  struct Shatter { float at = -1.f; bool cracks = false; } shatter_[kPanesHeard];  // s since each began (-1: none)
+  void shatter(bool cracks, float in);
+  uint8_t panes_ = 0, cracks_ = 0;
+  uint32_t glassRng_ = 0x5bd1e995u;  // (its own: the metal's sound is the same with it or without)
+  float ga_[2][2] = {}, gb_[2] = {}, gy_[2][2] = {};  // the break's and the crumbs' tones
   float bag();   // the airbag's, Pa inside, a sample on
   float bagAt_ = -1.f, room_ = 0, hiss_ = 0, hiss2_ = 0, hp_[4] = {};  // s since it was fired (-1: silent), and what its sound remembers
   bool bagWas_ = false;

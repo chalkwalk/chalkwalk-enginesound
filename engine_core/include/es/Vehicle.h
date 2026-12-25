@@ -32,6 +32,7 @@ struct Blow {
   float soft = 1;    // how hard what it hit is: 1 a wall, 0.35 a tyre wall
   float scrape = 0;  // m/s, sliding along a wall now
   bool bag = false;  // the driver's airbag has fired
+  uint8_t panes = 0, cracks = 0;  // toughened windows gone so far, and times the windscreen has cracked
 };
 
 // The listener's ears after a blow or a bang: how dull they are, and how loud they ring (0 .. 1 each)
