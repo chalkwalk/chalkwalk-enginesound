@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Writes presets/*.json. Pin angles follow the engine's convention
-(TDC when crank angle = rot·(bore axis − pin); bank 0 axis = +bankAngle/2)."""
+(TDC when crank angle = rot·(bore axis − pin); bank 0 axis = +bankAngle/2).
+The presets have been edited by hand since (fuel systems, gearboxes, superchargers): running this again LOSES that. For making new ones."""
 import json, os
 
 def pipe(l, d): return {"length": l, "diameter": d}

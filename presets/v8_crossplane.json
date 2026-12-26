@@ -1,5 +1,5 @@
 {
-  "name": "V8 cross-plane, log manifolds, dual + H-pipe",
+  "name": "V8 cross-plane, supercharged, log manifolds, dual + H-pipe",
   "engine": {
     "layout": "v",
     "cylinders": 8,
@@ -37,7 +37,7 @@
     "bore": 0.1016,
     "stroke": 0.0924,
     "conRod": 0.155,
-    "compressionRatio": 10.4,
+    "compressionRatio": 8.6,
     "valves": {
       "evo": 130,
       "evc": 370,
@@ -53,6 +53,14 @@
       "overrunRetardDeg": 0,
       "limiter": "spark",
       "source": "1960s-70s American V8: four-barrel carburettor; a carburettor cannot cut fuel, so any rev limiter cuts the ignition"
+    },
+    "peakBmep": 1034000,
+    "supercharger": {
+      "lobes": 3,
+      "displacement": 0.002327,
+      "ratio": 1.95,
+      "delivery": 0.73,
+      "source": "A street Roots kit for a carburetted small-block V8: 142 cubic inches a turn at 1.95 times the crank (its maker's pulleys). Delivery fitted to 6.3 psi, measured on a 5.7 L engine with the maker's next size up; compression from a retailer's 8:1 to 9:1 for 5 to 8 psi. Lobes a prior. peakBmep: 6 % less for the lower compression (the Otto cycle's share)."
     }
   },
   "exhaust": {

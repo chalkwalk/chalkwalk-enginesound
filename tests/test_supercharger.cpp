@@ -15,6 +15,7 @@ CarConfig v8(bool fitted) {
   ss << std::ifstream(std::string(ES_SOURCE_DIR) + "/presets/v8_crossplane.json").rdbuf();
   auto c = parseConfig(ss.str(), nullptr);
   REQUIRE(c);
+  c->engine.supercharger = {};
   if (fitted) { auto& s = c->engine.supercharger; s.fitted = true; s.displacement = 2.0e-3f; s.ratio = 2.2f; }
   return *c;
 }
@@ -77,5 +78,20 @@ TEST_CASE("a_blower_round_trips_through_a_preset") {
   CHECK(back->engine.supercharger.fitted);
   CHECK(back->engine.supercharger.lobes == 4);
   CHECK(back->engine.supercharger.displacement == doctest::Approx(2.0e-3f));
+  CHECK(back->engine.supercharger.delivery == doctest::Approx(0.95f));
   CHECK_FALSE(parseConfig(serializeConfig(v8(false)), nullptr)->engine.supercharger.fitted);
+}
+
+TEST_CASE("the_two_blown_cars_hold_the_boost_their_blowers_were_measured_at") {
+  struct { const char* car; float rpm, bar; } const at[] = {{"v6_60", 5600.f, 0.83f}, {"v8_crossplane", 6000.f, 0.43f}};
+  for (const auto& a : at) {
+    std::stringstream ss;
+    ss << std::ifstream(std::string(ES_SOURCE_DIR) + "/presets/" + a.car + ".json").rdbuf();
+    const auto c = parseConfig(ss.str(), nullptr);
+    REQUIRE(c);
+    REQUIRE(c->engine.supercharger.fitted);
+    CAPTURE(a.car);
+    CHECK(blown(c->engine, a.rpm).pressurePa / 1e5f == doctest::Approx(a.bar).epsilon(0.08));
+    CHECK(c->engine.supercharger.ratio * c->engine.redlineRpm < 13000.f);
+  }
 }

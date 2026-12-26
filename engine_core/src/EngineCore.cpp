@@ -54,9 +54,9 @@ Blown blown(const EngineSpec& e, float rpm) {
   const SuperchargerSpec& s = e.supercharger;
   Blown b;
   if (!s.fitted) return b;
-  // It passes a fixed volume a turn, less what slips back past the rotors (600 rpm's worth, and a twentieth: priors); the engine takes 0.85 of
+  // It passes a fixed volume a turn, less what slips back past the rotors (600 rpm's worth, a prior, and what its inlet and clearances cost: `delivery`); the engine takes 0.85 of
   // its own; so the charge is denser by their ratio. Squeezed at 60 % efficiency (a prior), it is hotter too, and its pressure higher
-  const float slip = std::clamp(0.95f - 600.f / std::max(s.ratio * rpm, 1.f), 0.f, 1.f);
+  const float slip = std::clamp(s.delivery - 600.f / std::max(s.ratio * rpm, 1.f), 0.f, 1.f);
   b.fill = std::clamp(2.f * s.displacement * s.ratio * slip / (0.85f * displacement(e)), 1.f, 1.8f);
   if (b.fill <= 1.f) return b;
   float pr = b.fill;

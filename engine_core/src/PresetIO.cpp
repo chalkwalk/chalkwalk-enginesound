@@ -79,7 +79,7 @@ std::string serializeConfig(const CarConfig& c) {
                             {"source", m.source}};
   }
   if (const auto& s = c.engine.supercharger; s.fitted)
-    j["engine"]["supercharger"] = {{"lobes", s.lobes}, {"displacement", s.displacement}, {"ratio", s.ratio}, {"source", s.source}};
+    j["engine"]["supercharger"] = {{"lobes", s.lobes}, {"displacement", s.displacement}, {"ratio", s.ratio}, {"delivery", s.delivery}, {"source", s.source}};
   return j.dump(2);
 }
 
@@ -96,9 +96,9 @@ std::optional<CarConfig> parseConfig(std::string_view text, std::string* err) {
       const json& js = je["supercharger"];
       auto& s = c.engine.supercharger;
       s.fitted = true;
-      s.lobes = js.value("lobes", s.lobes); s.displacement = js.value("displacement", s.displacement); s.ratio = js.value("ratio", s.ratio);
+      s.lobes = js.value("lobes", s.lobes); s.displacement = js.value("displacement", s.displacement); s.ratio = js.value("ratio", s.ratio); s.delivery = js.value("delivery", s.delivery);
       s.source = js.value("source", std::string());
-      if (s.lobes < 2 || s.lobes > 6 || !(s.displacement > 0.f) || !(s.ratio > 0.f)) return fail("engine.supercharger: lobes 2 to 6, displacement and ratio over 0");
+      if (s.lobes < 2 || s.lobes > 6 || !(s.displacement > 0.f) || !(s.ratio > 0.f) || !(s.delivery > 0.3f && s.delivery <= 1.f)) return fail("engine.supercharger: lobes 2 to 6, displacement and ratio over 0, delivery 0.3 to 1");
     }
     if (je.contains("motor")) {
       const json& jm = je["motor"];

@@ -64,6 +64,7 @@ struct SuperchargerSpec {
   int lobes = 3;                  // on each of its two rotors
   float displacement = 1.475e-3f; // m³ a turn (90 cubic inches)
   float ratio = 2.f;              // its turns to the crank's
+  float delivery = 0.95f;         // the share of that it passes on, fast
   std::string source;
 };
 struct Blown { float fill = 1.f, pressurePa = 0.f; };  // the charge's density against the air's, and its pressure over it (gauge)
