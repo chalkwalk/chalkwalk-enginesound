@@ -237,3 +237,31 @@ TEST_CASE("another_cars_slide_and_crash_are_heard_once_and_from_their_distance")
   CHECK(20 * std::log10(crash.second / 20e-6f) == doctest::Approx(122).epsilon(0.05));  // 145 at 1 m, 20 less at 10, split between two ears
   CHECK(again < 1e-3f);
 }
+
+TEST_CASE("another_cars_blow_off_valve_is_heard_as_the_full_models_jet_through_its_bonnet") {
+  // a turbo that has just been lifted off: venting from 1 bar of boost. The engine is off, so that this is all there is
+  auto t = table("flat4_turbo_unequal");
+  auto level = [&](Vent v, float dist) {
+    OtherCars o(48000.f);
+    o.setTable(0, t);
+    OtherCarsState s;
+    s.car[0].on = true;
+    s.car[0].x = dist;
+    s.car[0].vent = v;
+    o.write(s);
+    std::vector<float> l(48000), r(48000);
+    for (int k = 0; k + 256 <= 48000; k += 256) o.process(&l[size_t(k)], &r[size_t(k)], 256);
+    return db(l, 24000);
+  };
+  // the jet alone, bare, at 1 m
+  VentJet jet;
+  jet.set({0.08f, 200000.f}, 48000.f);
+  std::vector<float> bare(48000);
+  uint32_t rng = 1;
+  for (float& x : bare) { rng = rng * 1664525u + 1013904223u; x = jet.next((float(rng >> 8) / 8388608.f - 1.f) * 1.732f); }
+  const double at10 = level({0.08f, 200000.f}, 10.f), at20 = level({0.08f, 200000.f}, 20.f), none = level({}, 10.f);
+  MESSAGE("bare at 1 m " << db(bare) << " dB; at 10 m through the bonnet, one ear " << at10 << ", at 20 m " << at20 << ", valve shut " << none);
+  CHECK(at10 < db(bare) - 20. - 10. - 3.);  // the distance, the bonnet, half to each ear; and its muffling
+  CHECK(at10 > at20 + 5.);
+  CHECK(none < at10 - 60.);
+}

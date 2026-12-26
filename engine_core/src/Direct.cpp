@@ -9,7 +9,7 @@
 namespace es {
 
 namespace {
-constexpr float kPi = float(M_PI), kC = 343.f, kHead = 0.0875f;
+constexpr float kPi = float(M_PI), kC = 343.f, kHead = 0.0875f, kBonnet = 0.316f;
 constexpr unsigned kLine = 1u << 16;  // samples of air: 468 m at 48 kHz
 constexpr int kStep = 64;             // how often a path's delay and gain are set anew
 constexpr char kMagic[8] = {'E', 'S', 'D', 'I', 'R', '0', '0', '1'};
@@ -278,6 +278,15 @@ void OtherCars::process(float* L, float* R, int n) {
       p.voice.setRoad(on ? c.speed : 0.f, c.surface, c.wet);
       p.voice.process(dry_.data(), len);
       if (on) p.blow = c.blow;
+      // the game tells of the valve once a frame: evened out over 8 ms
+      const float vk = 1.f - std::exp(-float(len) / (0.008f * fs_));
+      const Vent to2 = on ? c.vent : Vent{};
+      p.vent.kgS += vk * (to2.kgS - p.vent.kgS);
+      p.vent.chargePa += vk * (to2.chargePa - p.vent.chargePa);
+      if (p.vent.kgS < 1e-5f) p.vent.kgS = 0.f;
+      const float bayK = 1.f - std::exp(-2.f * kPi * 1200.f / fs_);  // (what an engine bay lets out: Listener's)
+      const bool vents = p.vent.kgS > 0.f || !p.jet.silent();
+      if (vents) p.jet.set(p.vent, fs_);
       const bool slide = on && !p.tyres.silent(c.tyres);
       for (int s = 0; s < len; ++s) {
         if (slide) {
@@ -285,6 +294,11 @@ void OtherCars::process(float* L, float* R, int n) {
           for (int k = 0; k < 4; ++k) dry_[size_t(s)] += p.tyres.pointOut(k);
         }
         p.crash.next(p.blow);
+        if (vents) {
+          p.rng = p.rng * 1664525u + 1013904223u;
+          p.bay += bayK * (p.jet.next((float(p.rng >> 8) / 8388608.f - 1.f) * 1.732f) - p.bay);
+          dry_[size_t(s)] += kBonnet * p.bay;
+        }
         dry_[size_t(s)] += p.crash.pointOut(0);
       }
       const float fk = 1.f - std::exp(-1.f / (0.03f * fs_));

@@ -25,6 +25,23 @@ struct TurboState {
   float bovKgS = 0;          // vented by the blow-off valve
 };
 
+// What a blow-off valve lets out, and from what pressure (absolute).
+struct Vent { float kgS = 0, chargePa = 101325.f; };
+
+// Its sound at 1 m: the noise of a jet (DESIGN §6.3), a band about its Strouhal pitch.
+class VentJet {
+ public:
+  void set(const Vent&, float fs);  // now and then
+  bool silent() const { return scale_ <= 1e-20f; }
+  float next(float white) {  // white: noise of rms 1
+    const float y = b0_ * (white - x2_) - a1_ * y1_ - a2_ * y2_;
+    x2_ = x1_; x1_ = white; y2_ = y1_; y1_ = y;
+    return silent() ? 0.f : scale_ * y;
+  }
+ private:
+  float b0_ = 0, a1_ = 0, a2_ = 0, x1_ = 0, x2_ = 0, y1_ = 0, y2_ = 0, scale_ = 0;
+};
+
 // Mean-value turbocharger: I·dω/dt = (P_turbine − P_compressor − P_friction)/ω.
 // Compressor: Euler work ψ·U² (ψ = 0.9) at a fixed-shape efficiency in the flow
 // coefficient gives the pressure rise it can hold at tip speed U. Flow and charge

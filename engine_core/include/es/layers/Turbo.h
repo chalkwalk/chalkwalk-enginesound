@@ -41,8 +41,7 @@ class Turbo : public Layer {
   float whooshHp_ = 0, whooshX_ = 0, whooshLp_ = 0, hpA_, lpA_;
   float jit_ = 0, jitA_, jitNorm_ = 1, bandNorm_ = 1;
   float meanKgS_ = 0, meanA_;  // compressor flow, 0.2 s mean (surge is the departure)  // shaft jitter; unit-rms scaling
-  // blow-off band-pass (RBJ), updated every 32 samples
-  float b0_ = 0, a1_ = 0, a2_ = 0, x1_ = 0, x2_ = 0, y1_ = 0, y2_ = 0, bovScale_ = 0;
+  VentJet jet_;  // the blow-off valve's, updated every 32 samples
   int count_ = 0;
   bool started_ = false;
   std::minstd_rand rng_;

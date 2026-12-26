@@ -281,3 +281,33 @@ TEST_CASE("whine_tone_over_whoosh_like_the_reference") {
   CHECK(ratio > 6.0);
   CHECK(ratio < 20.0);
 }
+
+TEST_CASE("turbo_runs_as_well_in_the_races_coarser_steps") {
+  // the other cars' (race/sim/HeardTurbo.h) take 4000 steps a second, the player's own 48000: the same boost, and the same venting
+  EngineSpec e;
+  TurboSpec s;
+  s.fitted = true;
+  s.wastegateBoostPa = 100000.f;
+  struct R { float steady = 0, most = 0, vent = 0, vented = 0; };
+  auto run = [&](float fs) {
+    TurboModel m(s, e, fs);
+    const float vd = displacement(e);
+    R r;
+    for (int i = 0; i < int(6.f * fs); ++i) {
+      const float now = float(i) / fs;
+      const bool lift = now > 4.f;
+      const float pm = lift ? 0.3f * 101325.f : m.state().chargePa, rpm = 5500.f;
+      m.step(0.85f * pm / (287.f * 320.f) * vd * rpm / 120.f, pm / 101325.f, rpm, lift, lift);
+      if (!lift) { r.most = std::max(r.most, m.state().chargePa); r.steady = m.state().chargePa; }
+      r.vent = std::max(r.vent, m.state().bovKgS);
+      r.vented += m.state().bovKgS / fs;
+    }
+    return r;
+  };
+  const R fine = run(48000.f), coarse = run(4000.f);
+  MESSAGE("steady " << fine.steady << " / " << coarse.steady << " Pa, most " << fine.most << " / " << coarse.most << ", vented " << fine.vented << " / " << coarse.vented << " kg");
+  CHECK(coarse.steady == doctest::Approx(fine.steady).epsilon(0.03));
+  CHECK(coarse.most == doctest::Approx(fine.most).epsilon(0.05));
+  CHECK(coarse.vent == doctest::Approx(fine.vent).epsilon(0.05));
+  CHECK(coarse.vented == doctest::Approx(fine.vented).epsilon(0.05));
+}

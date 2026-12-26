@@ -83,29 +83,11 @@ void Turbo::pre(const EngineState& s, Network& ex) {
   ex.inject(InjectPoint::Turbine, g * 0.3f * main);
 
   // blow-off valve: jet noise of the vented flow, heard as a point source
-  if (++count_ >= 32 || bovScale_ == 0.f) {
+  if (++count_ >= 32 || !started_) {
     count_ = 0;
-    const float boost = t.chargePa - kAtm;
-    if (t.bovKgS > 0.f && boost > 0.f) {
-      const float rho2 = t.chargePa / (kR * 320.f);
-      const float uj = t.chargePa > 1.89f * kAtm ? kC : std::min(kC, std::sqrt(2.f * boost / rho2));
-      const float Mj = uj / kC;
-      const float Aj = t.bovKgS / (rho2 * uj);
-      const float Wj = 1e-4f * Mj * Mj * Mj * Mj * Mj * 0.5f * rho2 * uj * uj * uj * Aj;
-      const float prms = std::sqrt(Wj * kRho0 * kC / (4.f * float(M_PI)));
-      const float fp = std::clamp(0.2f * uj / 0.022f, 500.f, 0.4f * fs_);
-      const float q = 0.7f, w0 = kTwoPi * fp / fs_, al = std::sin(w0) / (2.f * q);
-      const float a0 = 1.f + al;
-      b0_ = al / a0; a1_ = -2.f * std::cos(w0) / a0; a2_ = (1.f - al) / a0;
-      bovScale_ = prms * std::sqrt(0.5f * fs_ / (fp / q));
-    } else {
-      bovScale_ = 1e-30f;
-    }
+    jet_.set({t.bovKgS, t.chargePa}, fs_);
   }
-  const float x = noise();
-  const float y = b0_ * (x - x2_) - a1_ * y1_ - a2_ * y2_;
-  x2_ = x1_; x1_ = x; y2_ = y1_; y1_ = y;
-  out_ = bovScale_ > 1e-20f ? bovScale_ * y : 0.f;
+  out_ = jet_.next(noise());
 }
 
 }  // namespace es
