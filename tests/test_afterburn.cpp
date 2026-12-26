@@ -89,6 +89,31 @@ TEST_CASE("a_cut_bangs_only_if_some_cylinders_still_fire_late") {
   CHECK(some > 20);
 }
 
+TEST_CASE("traction_control_leaves_out_its_share_of_the_cycles") {
+  // an injected engine gets no fuel for them, a racing one no spark
+  auto run = [](CutMode mode, float share) {
+    EngineSpec e = test::i4();
+    e.fuel.limiter = mode;
+    const ExhaustSpec x = test::exhaustI4();
+    auto net = Network::build(e, x, FS, 2);
+    Combustion comb(e, FS, {}, x);
+    EngineState s;
+    s.rpm = 6000.f; s.omega = s.crankOmega = s.rpm / 9.5493f; s.load = s.throttle = 1.f; s.running = true;
+    s.leftOut = share;
+    for (int i = 0; i < int(2 * FS); ++i) {
+      s.crankDeg = std::fmod(s.crankDeg + 6. * s.rpm / FS, 720.);
+      comb.pre(s, *net); net->tick(); comb.post(s, *net);
+    }
+    return comb.cycles();
+  };
+  const auto road = run(CutMode::Fuel, 0.4f), race = run(CutMode::Spark, 0.4f), none = run(CutMode::Fuel, 0.f);
+  const auto share = [](long n, const Combustion::CycleCounts& c) { return double(n) / double(c.fired + c.lean + c.rich + c.diluted + c.spark + c.noFuel + c.hurt); };
+  CHECK(share(road.noFuel + road.lean, road) == doctest::Approx(0.4).epsilon(0.2));  // (the film on the port's walls still gives them a little)
+  CHECK(road.spark == 0);
+  CHECK(share(race.spark, race) == doctest::Approx(0.4).epsilon(0.2));
+  CHECK(none.spark + none.noFuel == 0);
+}
+
 TEST_CASE("fuel_spec_round_trips_through_a_preset") {
   CarConfig c;
   c.engine = test::i4();

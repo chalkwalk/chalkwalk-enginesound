@@ -109,6 +109,7 @@ void Listener::layout() {
   if (pos_ == ListenerPos::ExteriorRear) { lx = -5.f; ly = 0.f; lz = 1.2f; }
   else if (pos_ == ListenerPos::Cabin) { lx = ear_[0]; ly = ear_[1]; lz = ear_[2]; }
   else { lx = 1.5f; ly = 0.f; lz = 0.9f; }
+  at_[0] = lx; at_[1] = ly; at_[2] = lz;
   paths_.clear();
   const float k = std::tan(343.f / kHead / fs_);  // the head's corner, 2c/a rad/s
   headA1_ = (k - 1.f) / (k + 1.f);

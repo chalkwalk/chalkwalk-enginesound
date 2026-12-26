@@ -28,11 +28,15 @@ class Listener {
   int sourceCount() const { return int(taps_.size()); }
   // src: one pressure at 1 m per source, in the order above
   // addL, addR: more sound already at the two ears, outside any body (the other cars)
+  // everything the car gives out, as one source at 1 m; what comes out from under the bonnet 10 dB down
+  float given(const float* src) const { float s = 0.f; for (size_t i = 0; i < taps_.size(); ++i) s += taps_[i].enclosed ? 0.316f * src[i] : src[i]; return s; }
+  const float* at() const { return at_; }  // where it listens: m ahead, left and up, as the sources are given
   void process(const float* src, float& L, float& R, float addL = 0.f, float addR = 0.f);
 
  private:
   struct Ear { int delay = 0; float b0 = 1, b1 = 0, x = 0, y = 0; };
   struct Path { float g = 0; Ear ear[2]; float lpA = 0.f, lp[2] = {}; };  // lpA > 0: body shadow low-pass
+  float at_[3] = {-5.f, 0.f, 1.2f};
   float headA1_ = 0, ear_[3] = {-0.40f, 0.36f, 1.10f};
   void layout();
   std::vector<RadiatorTap> taps_;

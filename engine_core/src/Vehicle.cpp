@@ -96,6 +96,7 @@ const EngineState& Vehicle::step() {
     s_.airSpeedMs = ctl_.airSpeedMs;
     s_.blow = ctl_.blow;
     s_.whole = ctl_.externalPower;
+    s_.leftOut = clampf(ctl_.externalLeftOut, 0.f, 1.f);
     s_.rain = ctl_.rain;
     s_.dragArea = ctl_.dragArea;
     s_.inputShaftOmega = s_.omega;

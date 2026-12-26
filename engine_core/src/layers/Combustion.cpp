@@ -153,7 +153,9 @@ void Combustion::pre(const EngineState& s, Network& net) {
       float phiMeter = 1.f;
       if (e_.fuel.system == FuelSystem::Carburettor && s.throttle < 0.05f)
         phiMeter = std::clamp(std::sqrt(std::max(kAtm - s.manifoldPa, 0.f) / (0.7f * kAtm)), 1.f, 1.5f);
-      const float metered = (s.fuelCut || !s.running) ? 0.f : phiMeter * k.air / kAfr;
+      // traction control leaves out whole cycles, here and there (drawn only while it does)
+      const bool left = s.leftOut > 0.f && uni() < s.leftOut, bySpark = e_.fuel.system == FuelSystem::Carburettor || e_.fuel.limiter == CutMode::Spark;
+      const float metered = (s.fuelCut || !s.running || (left && !bySpark)) ? 0.f : phiMeter * k.air / kAfr;
       // the wall film (x-tau): a fraction X lands on the wall, the film evaporates
       // with time constant tau into the cylinder's charge
       const float cycleS = 120.f / std::max(s.rpm, 100.f);
@@ -171,7 +173,7 @@ void Combustion::pre(const EngineState& s, Network& net) {
         const int ill = int(std::ceil(lost));
         hurt = ill_[size_t(c)] < ill && uni() * float(ill) < lost;
       }
-      const bool cut = s.sparkCut && (s.cutShare >= 1.f || uni() < s.cutShare);
+      const bool cut = (left && bySpark) || (s.sparkCut && (s.cutShare >= 1.f || uni() < s.cutShare));
       k.fired = !hurt && s.running && !cut && k.fuel > 0.f && phi >= Afterburn::leanLimit(kChargeK) &&
                 phi <= kRichMisfire && !diluted;
       if (k.fired) ++counts_.fired;

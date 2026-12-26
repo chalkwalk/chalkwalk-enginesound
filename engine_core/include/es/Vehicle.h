@@ -1,4 +1,5 @@
 #pragma once
+#include "es/Echoes.h"
 #include <cstdint>
 #include "es/EngineCore.h"
 #include "es/TurboModel.h"
@@ -63,6 +64,7 @@ struct Controls {
   bool externalAntiLag = false;   // it has anti-lag, switched on
   bool externalLimiter = false;   // the outside engine is at its rev limiter
   bool externalShiftCut = false;  // its gearbox's control is cutting the engine for a change up
+  float externalLeftOut = 0;      // share of its cycles that traction or stability control leaves out, 0 .. 1
   bool externalRunning = true;  // false: the outside engine has stopped (no firing; the crank only turned)
   // an electric car's front and rear motors: whether each drives, and whether its wheels still turn it
   bool motorOn[2] = {true, true}, motorTurns[2] = {true, true};
@@ -71,6 +73,7 @@ struct Controls {
   Blow blow;                           // (external mode only)
   Hearing hearing;
   RainOnCar rain;                      // (likewise)
+  EchoSet echoes;                 // what the walls round it give back (external mode)
 };
 
 // Per-sample snapshot of the engine, read by every sound layer.
@@ -89,6 +92,7 @@ struct EngineState {
   bool antiLag = false;
   float whole = 1.f;       // of its cycles that a damaged engine still fires: 1, all
   float retardDeg = 0;     // spark retard from MBT
+  float leftOut = 0;       // of its cycles, by traction control: no fuel (a carburettor or a racing engine: no spark)
   int gear = 0;
   bool reverse = false, starter = false;
   float inputShaftOmega = 0, outputShaftOmega = 0, speedMs = 0;

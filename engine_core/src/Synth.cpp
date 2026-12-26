@@ -31,6 +31,7 @@ struct Synth::Instance {
   std::unique_ptr<Network> net;
   std::vector<std::unique_ptr<Layer>> layers;
   std::unique_ptr<Listener> listener;
+  std::unique_ptr<Echoes> echoes;
   std::vector<float> src;  // per listener source, this sample
   size_t firstLayer = 0;
   int listenerPos = -1;
@@ -138,6 +139,7 @@ void Synth::pollConfig() {
   for (auto& ly : inst->layers)
     for (int p = 0; p < ly->pointCount(); ++p) points.push_back(ly->pointTap(p));
   inst->listener = std::make_unique<Listener>(*inst->net, fs_, points);
+  inst->echoes = std::make_unique<Echoes>(fs_);
   inst->src.assign(inst->listener->sourceCount(), 0.f);
   incoming_.store(inst.release(), std::memory_order_release);
 }
@@ -178,6 +180,7 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
     I.tailK = 300.f + 0.45f * (I.headerK - 300.f);
     I.net->setGasTemperature(I.headerK, I.tailK);
   }
+  I.echoes->set(c.external ? c.echoes : EchoSet{}, I.listener->at()[0], I.listener->at()[1], I.listener->at()[2]);
   double layerNs[kMaxLayers] = {};
   double netNs = 0;
   for (int i = 0; i < n; ++i) {
@@ -205,8 +208,9 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
       const float gp = (k == 2) ? (outGain[k] > 0.f ? 1.f : 0.f) : ly.gate();
       for (int p = 0; p < ly.pointCount(); ++p) I.src[si++] = gp * ly.pointOut(p);
     }
-    float l, r;
-    I.listener->process(I.src.data(), l, r, othersL_[size_t(i)], othersR_[size_t(i)]);
+    float l, r, backL = othersL_[size_t(i)], backR = othersR_[size_t(i)];
+    I.echoes->step(I.listener->given(I.src.data()), backL, backR);
+    I.listener->process(I.src.data(), l, r, backL, backR);
     const float body = seat * (I.structure->atEar() + I.crash->atEar() + (shut ? I.rain->atEar() : 0.f));  // through the seat and floor, past the listener's air
     // the rain round it, from every side (shut in, a car's own roof drowns what little comes through)
     const bool out = !(shut && seat > 0.f);
