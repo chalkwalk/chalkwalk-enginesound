@@ -97,7 +97,7 @@ TEST_CASE("a_four_shakes_at_twice_its_speed_and_a_v12_does_not") {
 
 TEST_CASE("the_roads_sound_through_the_structure_is_as_measured") {
   Structure ly(EngineSpec{}, FS, nullptr);
-  Network* net = nullptr;
+  Network none, *net = &none;  // (not used by the layer)
   EngineState s;
   for (TyreContact& t : s.tyres) { t.rollSpeed = 80.f / 3.6f; t.load = 3500.f; }
   std::vector<float> x(1 << 17);

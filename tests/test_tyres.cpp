@@ -15,7 +15,7 @@ std::vector<float> run(const TyreContact& t, float seconds, int wheel = 0) {
   EngineState s;
   s.tyres[wheel] = t;
   std::vector<float> out;
-  Network* n = nullptr;
+  Network none, *n = &none;  // (not used by the layer)
   for (int i = 0; i < int(seconds * FS); ++i) {
     ly.pre(s, *n);
     out.push_back(ly.pointOut(wheel));

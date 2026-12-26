@@ -20,7 +20,7 @@ std::vector<double> octaves(float kmh, int surface = 0, float load = 3500.f, flo
   Rolling ly(FS);
   EngineState s;
   for (TyreContact& t : s.tyres) { t.rollSpeed = kmh / 3.6f; t.load = load; t.surface = surface; t.wet = wet; }
-  Network* net = nullptr;
+  Network none, *net = &none;  // (not used by the layer)
   std::vector<double> e(Rolling::kBands, 0.0);
   const size_t n = 1 << 17;
   std::vector<float> re[4];
@@ -176,7 +176,7 @@ TEST_CASE("a_wet_road_hisses") {
 TEST_CASE("a_kerbs_ridges_sound_at_the_rate_they_are_met") {
   EngineState s;
   for (int i : {0, 2}) { TyreContact& t = s.tyres[i]; t.rollSpeed = 26.8f; t.load = 3500.f; t.surface = 1; t.ridgeHeight = 0.0079f; t.ridgePitch = 0.3556f; }
-  Network* net = nullptr;
+  Network none, *net = &none;  // (not used by the layer)
   Rolling roll(FS);
   Structure in(EngineSpec{}, FS, nullptr);
   const size_t n = 1 << 16;
