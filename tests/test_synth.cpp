@@ -4,9 +4,11 @@
 #include "es/Synth.h"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <new>
+#include <thread>
 #include <vector>
 
 using namespace es;
@@ -130,4 +132,45 @@ TEST_CASE("meters_report_cpu") {
   REQUIRE(s.readMeters(m));
   CHECK(m.layerMicros[0] > 0);
   CHECK(m.networkMicros > 0);
+}
+
+// Everything the game does to the sound from its own thread, while the sound runs on another. (What it can break shows best under
+// the thread checker: cmake -DCMAKE_CXX_FLAGS=-fsanitize=thread, docs/COMPLETED.md)
+TEST_CASE("cars_and_switches_changed_while_the_sound_runs") {
+  Synth s(FS);
+  const std::shared_ptr<const CarConfig> cars[3] = {test::config(test::i4(), test::exhaustI4()), test::config(test::v8cross(), test::exhaustV8()),
+                                                    test::config(test::v12(), test::exhaustV12())};
+  s.requestConfig(cars[0]); s.pollConfig();
+  std::atomic<bool> stop{false};
+  std::atomic<int> blocks{0}, bad{0};
+  std::thread sound([&] {
+    std::vector<float> L(256), R(256);
+    while (!stop.load()) {
+      s.process(L.data(), R.data(), 256);
+      for (int i = 0; i < 256; ++i) if (!(std::fabs(L[size_t(i)]) <= 1.f && std::fabs(R[size_t(i)]) <= 1.f)) bad.fetch_add(1);
+      blocks.fetch_add(1);
+    }
+  });
+  Meters m;
+  for (int k = 0; k < 24; ++k) {
+    s.requestConfig(cars[(k + 1) % 3]);
+    if (k % 4 == 1) s.requestConfig(cars[k % 3]);  // changed again before the first was built
+    const int from = blocks.load();
+    for (int f = 0; blocks.load() < from + 24; ++f) {  // some 0.13 s of sound: past the crossfade
+      s.pollConfig();
+      Controls c; c.throttle = float(k % 2); c.gear = 1 + k % 4;
+      s.setControls(c);
+      s.setListener(k % 3 ? ListenerPos::Cabin : ListenerPos::ExteriorRear);
+      s.setEar(-0.4f, 0.3f + 0.01f * float(k), 1.1f);
+      s.setClosed(k % 2 == 0);
+      s.setMounts(1.f + float(k % 2), 1.f);
+      LayerControl lc; lc.muted = k % 5 == 0; lc.solo = k % 7 == 0; lc.level = 0.5f + 0.02f * float(k);
+      s.setLayer(k % Synth::layerCount(), lc);
+      s.readMeters(m);
+      std::this_thread::sleep_for(std::chrono::microseconds(200));
+    }
+  }
+  stop.store(true);
+  sound.join();
+  CHECK(bad.load() == 0);
 }

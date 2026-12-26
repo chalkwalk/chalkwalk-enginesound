@@ -81,8 +81,10 @@ const char* Synth::layerName(int i) {
 
 void Synth::setLayer(int i, const LayerControl& c) {
   if (i < 0 || i >= kMaxLayers) return;
-  layerCtl_[i] = c;  // small POD; torn reads only last one block
-  layerSeq_.fetch_add(1, std::memory_order_release);
+  LayerSwitch& l = layerCtl_[i];
+  l.muted.store(c.muted);
+  l.solo.store(c.solo);
+  l.level.store(c.level);
 }
 
 void Synth::requestConfig(std::shared_ptr<const CarConfig> c) {
@@ -159,10 +161,10 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
   const float seat = I.listenerPos == int(ListenerPos::Cabin) ? 1.f : 0.f;
   I.vehicle->setControls(c);
   bool anySolo = false;
-  for (int i = 0; i < (int)I.layers.size(); ++i) anySolo = anySolo || layerCtl_[i].solo;
+  for (int i = 0; i < (int)I.layers.size(); ++i) anySolo = anySolo || layerCtl_[i].solo.load();
   for (int i = 0; i < (int)I.layers.size(); ++i) {
-    I.layers[i]->muted = layerCtl_[i].muted || (anySolo && !layerCtl_[i].solo);
-    I.layers[i]->level = layerCtl_[i].level;
+    I.layers[i]->muted = layerCtl_[i].muted.load() || (anySolo && !layerCtl_[i].solo.load());
+    I.layers[i]->level = layerCtl_[i].level.load();
   }
   // a layer's outputs stay open while it, or any layer feeding its network, is audible
   float outGain[kMaxLayers] = {};
