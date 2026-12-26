@@ -58,6 +58,16 @@ struct MotorSpec {
   float reduction() const { return float(z2) / float(z1) * float(z4) / float(z3); }
 };
 
+// A Roots blower on a belt from the crank, the throttle before it and a bypass round it that opens as the throttle shuts (DESIGN §6.16)
+struct SuperchargerSpec {
+  bool fitted = false;
+  int lobes = 3;                  // on each of its two rotors
+  float displacement = 1.475e-3f; // m³ a turn (90 cubic inches)
+  float ratio = 2.f;              // its turns to the crank's
+  std::string source;
+};
+struct Blown { float fill = 1.f, pressurePa = 0.f; };  // the charge's density against the air's, and its pressure over it (gauge)
+
 struct EngineSpec {
   Layout layout = Layout::Inline;
   int cylinders = 4;
@@ -79,7 +89,10 @@ struct EngineSpec {
   float peakBmepAt = 0.6f;
   FuelSpec fuel;
   MotorSpec motor;
+  SuperchargerSpec supercharger;
 };
+
+Blown blown(const EngineSpec&, float rpm);  // with the throttle open; {1, 0} without a blower
 
 // Angle of each cylinder's bore axis (deg), from layout, bank and bank angle.
 float boreAxisDeg(const EngineSpec&, int cyl);

@@ -10,6 +10,7 @@ struct EngineCoreOut {
   bool fuelCut = false;   // no fuel metered this cycle
   bool sparkCut = false;  // fuel metered but not fired (ignition-cut limiter)
   float cutShare = 1;     // of the cycles, while sparkCut
+  float blowerPa = 0.f;   // what its supercharger holds across itself
   bool limiter = false;   // at the rev limiter
   bool antiLag = false;   // the foot off, and the mixture burning in the exhaust instead, to keep the turbo turning
   float retardDeg = 0;    // spark retard from MBT (a "pops" map on overrun)

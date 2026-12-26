@@ -78,6 +78,8 @@ std::string serializeConfig(const CarConfig& c) {
                             {"teeth", {m.z1, m.z2, m.z3, m.z4}}, {"pwmFrontHz", m.pwmFrontHz}, {"pwmRearHz", m.pwmRearHz},
                             {"source", m.source}};
   }
+  if (const auto& s = c.engine.supercharger; s.fitted)
+    j["engine"]["supercharger"] = {{"lobes", s.lobes}, {"displacement", s.displacement}, {"ratio", s.ratio}, {"source", s.source}};
   return j.dump(2);
 }
 
@@ -90,6 +92,14 @@ std::optional<CarConfig> parseConfig(std::string_view text, std::string* err) {
     c.name = j.value("name", std::string("unnamed"));
     if (!j.contains("engine")) return fail("missing \"engine\"");
     json je = j["engine"];
+    if (je.contains("supercharger")) {
+      const json& js = je["supercharger"];
+      auto& s = c.engine.supercharger;
+      s.fitted = true;
+      s.lobes = js.value("lobes", s.lobes); s.displacement = js.value("displacement", s.displacement); s.ratio = js.value("ratio", s.ratio);
+      s.source = js.value("source", std::string());
+      if (s.lobes < 2 || s.lobes > 6 || !(s.displacement > 0.f) || !(s.ratio > 0.f)) return fail("engine.supercharger: lobes 2 to 6, displacement and ratio over 0");
+    }
     if (je.contains("motor")) {
       const json& jm = je["motor"];
       auto& m = c.engine.motor;

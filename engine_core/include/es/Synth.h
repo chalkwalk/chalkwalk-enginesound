@@ -4,6 +4,7 @@
 #include "es/Layer.h"
 #include "es/Listener.h"
 #include "es/Network.h"
+#include "es/Speech.h"
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -11,7 +12,7 @@
 
 namespace es {
 
-constexpr int kMaxLayers = 13;
+constexpr int kMaxLayers = 14;
 
 struct Meters {
   EngineState state;
@@ -46,6 +47,8 @@ class Synth {
   void setLayer(int i, const LayerControl& c);
   // the rest of a race, heard with this car (es/Direct.h); set before audio starts, and outlives this
   void setOthers(OtherCars* o) { others_ = o; }
+  // a voice over the car's sound; set before audio starts, and both outlive this
+  void setSpeech(const SpeechPack* p, SpeechQueue* q) { speech_.set(p, q); }
   // how long the exhaust's heat takes to follow the load, s (3 in a car; a measuring bench doesn't wait)
   void setHeatLag(float s) { heatLag_.store(s); }
   void setMasterGain(float g) { masterGain_.store(g); }
@@ -89,6 +92,7 @@ class Synth {
   int fadePos_ = 0, fadeLen_;
   Controls ctl_;
   std::vector<float> scratchL_, scratchR_;
+  Speech speech_;
   OtherCars* others_ = nullptr;
   std::vector<float> othersL_, othersR_;
 };

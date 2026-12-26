@@ -32,7 +32,7 @@ FuelDecision fuelDecision(const FuelSpec& f, bool overrun, bool limiter, bool ru
 
 EngineCore::EngineCore(const EngineSpec& e) : e_(e), vd_(displacement(e)) {
   for (float r = 500; r <= e_.redlineRpm; r += 100)
-    peakTorque_ = std::max(peakTorque_, wotBmep(r) * vd_ / (4.f * float(M_PI)));
+    peakTorque_ = std::max(peakTorque_, blown(e_, r).fill * wotBmep(r) * vd_ / (4.f * float(M_PI)));
   if (e_.motor.fitted) peakTorque_ = e_.motor.peakTorque;
   reset();
 }
@@ -50,7 +50,23 @@ float EngineCore::wotBmep(float rpm) const {
   return e_.peakBmep * clampf(1.f - 1.2f * (x - e_.peakBmepAt) * (x - e_.peakBmepAt), 0.5f, 1.f);
 }
 
+Blown blown(const EngineSpec& e, float rpm) {
+  const SuperchargerSpec& s = e.supercharger;
+  Blown b;
+  if (!s.fitted) return b;
+  // It passes a fixed volume a turn, less what slips back past the rotors (600 rpm's worth, and a twentieth: priors); the engine takes 0.85 of
+  // its own; so the charge is denser by their ratio. Squeezed at 60 % efficiency (a prior), it is hotter too, and its pressure higher
+  const float slip = std::clamp(0.95f - 600.f / std::max(s.ratio * rpm, 1.f), 0.f, 1.f);
+  b.fill = std::clamp(2.f * s.displacement * s.ratio * slip / (0.85f * displacement(e)), 1.f, 1.8f);
+  if (b.fill <= 1.f) return b;
+  float pr = b.fill;
+  for (int i = 0; i < 8; ++i) pr = b.fill * (1.f + (std::pow(pr, 0.2857f) - 1.f) / 0.6f);
+  b.pressurePa = (pr - 1.f) * kAtm;
+  return b;
+}
+
 float EngineCore::pedalFor(float torqueNm, float rpm, float aheadPa) const {
+  aheadPa *= blown(e_, rpm).fill;
   const float torqueScale = vd_ / (4.f * float(M_PI)), lost = (0.02f + 1.5e-5f * rpm) * 1e6f + kAtm - manifoldPa_;
   const float eff = (torqueNm / torqueScale + lost) / wotBmep(rpm);
   const float floor = clampf(0.28f - 0.08f * rpm / e_.redlineRpm, 0.20f, 0.28f) * kAtm;
@@ -88,6 +104,9 @@ EngineCoreOut EngineCore::stepMotor(float dt, float rpm, float pedal, bool runni
 EngineCoreOut EngineCore::step(float dt, float rpm, float pedal, float aheadPa, bool running, bool shift) {
   if (e_.motor.fitted) return stepMotor(dt, rpm, pedal, running);
   const float torqueScale = vd_ / (4.f * float(M_PI));  // N·m per Pa of mean pressure
+  // (a blower's charge is told by its density, as pressure at the air's own temperature)
+  const Blown sc = blown(e_, rpm);
+  aheadPa *= sc.fill;
   const bool lag = armed_ && running && pedal < 0.02f && rpm > kAntiLagRpm;
   if (lag) pedal = kAntiLagPedal;
   // Idle controller: PI on bypass air, only while running.
@@ -134,6 +153,12 @@ EngineCoreOut EngineCore::step(float dt, float rpm, float pedal, float aheadPa, 
   const float fmep = (0.02f + 1.5e-5f * rpm) * 1e6f;
   const float pmep = kAtm - manifoldPa_;
   o.torqueNm = o.indicatedNm - (rpm > 0.f ? (fmep + pmep) * torqueScale : 0.f);
+  if (e_.supercharger.fitted && rpm > 0.f) {
+    // the belt's share: a Roots blower does its work against the whole pressure at once, dp V a turn, at 0.9 (a prior); with the bypass
+    // open there is next to none
+    o.blowerPa = sc.fill > 1.f ? sc.pressurePa * clampf((manifoldPa_ - kAtm) / ((sc.fill - 1.f) * kAtm), 0.f, 1.f) : 0.f;
+    o.torqueNm -= (o.blowerPa + 3000.f) * e_.supercharger.displacement * e_.supercharger.ratio / (2.f * float(M_PI) * 0.9f);
+  }
   return o;
 }
 

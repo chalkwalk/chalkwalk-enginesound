@@ -6,6 +6,7 @@
 #include "es/layers/Crash.h"
 #include "es/layers/Gearbox.h"
 #include "es/layers/Intake.h"
+#include "es/layers/Supercharger.h"
 #include "es/layers/Turbo.h"
 #include "es/layers/Motor.h"
 #include "es/layers/Rolling.h"
@@ -72,6 +73,7 @@ const char* Synth::layerName(int i) {
     case 10: return "rain";
     case 11: return "gearbox";
     case 12: return "splash";
+    case 13: return "supercharger";
     default: return "?";
   }
 }
@@ -130,6 +132,7 @@ void Synth::pollConfig() {
   inst->layers.push_back(std::move(rain));
   inst->layers.push_back(std::make_unique<Gearbox>(cfg->engine, cfg->car, fs_));  // 11: silent with a motor
   inst->layers.push_back(std::make_unique<Splash>(fs_));  // 12: silent without an outside physics
+  inst->layers.push_back(std::make_unique<Supercharger>(cfg->engine, fs_, intakePtr));  // 13: feeds 2
   inst->firstLayer = cfg->engine.motor.fitted ? 4 : 0;  // (an electric car has no engine to run)
   std::vector<RadiatorTap> points;
   for (auto& ly : inst->layers)
@@ -285,6 +288,7 @@ void Synth::process(float* L, float* R, int n) {
     pl = std::max(pl, std::fabs(L[i]));
     pr = std::max(pr, std::fabs(R[i]));
   }
+  speech_.add(L, R, n, fs_, masterGain_.load() / 0.3f);  // (as loud against the car at any volume)
   hurt(L, R, n);
   m.peakL = pl;
   m.peakR = pr;

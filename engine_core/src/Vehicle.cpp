@@ -67,6 +67,7 @@ const EngineState& Vehicle::step() {
       s_.fuelCut = fd.fuelCut; s_.sparkCut = fd.sparkCut; s_.retardDeg = fd.retardDeg; s_.cutShare = fd.cutShare;
     }
     s_.throttle = ctl_.forcedLoad;
+    if (e_.supercharger.fitted) s_.boostPa = s_.blowerPa = blown(e_, rpm).pressurePa * clampf((s_.load - 1.f) / std::max(blown(e_, rpm).fill - 1.f, 0.01f), 0.f, 1.f);
     if (e_.motor.fitted)
       s_.torqueNm = ctl_.forcedLoad * std::min(e_.motor.peakTorque, e_.motor.powerAt(s_.rpm) / std::max(s_.omega, 1.f));
     else s_.torqueNm = ((s_.fuelCut || s_.sparkCut) ? 0.f : wotBmep(rpm) * clampf((s_.load - 0.18f) / 0.82f, 0.f, 2.f)) * torqueScale;
@@ -84,6 +85,8 @@ const EngineState& Vehicle::step() {
     const EngineCoreOut o = core_.step(dt, s_.rpm, s_.throttle, ahead, ctl_.externalRunning, ctl_.externalShiftCut);
     s_.manifoldPa = o.manifoldPa; s_.load = o.load; s_.fuelCut = o.fuelCut; s_.torqueNm = o.torqueNm;
     s_.sparkCut = o.sparkCut; s_.retardDeg = o.retardDeg; s_.cutShare = o.cutShare;
+    s_.blowerPa = o.blowerPa;
+    if (e_.supercharger.fitted) s_.boostPa = o.blowerPa;
     s_.antiLag = o.antiLag;
     if (e_.motor.fitted) s_.torqueNm = ctl_.externalTorqueNm;
     s_.gear = std::min<int>(std::max(ctl_.gear, 0), (int)car_.gearRatios.size());
@@ -103,6 +106,8 @@ const EngineState& Vehicle::step() {
     const EngineCoreOut o = core_.step(dt, s_.rpm, ctl_.throttle, ahead, s_.running);
     s_.manifoldPa = o.manifoldPa; s_.load = o.load; s_.fuelCut = o.fuelCut;
     s_.sparkCut = o.sparkCut; s_.retardDeg = o.retardDeg; s_.cutShare = o.cutShare;
+    s_.blowerPa = o.blowerPa;
+    if (e_.supercharger.fitted) s_.boostPa = o.blowerPa;
     const float tInd = o.indicatedNm;
     float tLoss = tInd - o.torqueNm;
     if (s_.omega <= 0.f) tLoss = 0.f;

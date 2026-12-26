@@ -85,6 +85,7 @@ struct EngineState {
   bool fuelCut = false, running = false;
   bool sparkCut = false;   // fuel metered, not fired (EngineCoreOut)
   float cutShare = 1.f;    // of the cycles, while sparkCut
+  float blowerPa = 0.f;    // a supercharger's, across itself
   bool antiLag = false;
   float whole = 1.f;       // of its cycles that a damaged engine still fires: 1, all
   float retardDeg = 0;     // spark retard from MBT
