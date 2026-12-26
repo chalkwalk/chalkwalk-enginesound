@@ -40,7 +40,8 @@
       "overrunCut": true,
       "overrunRetardDeg": 0,
       "limiter": "spark",
-      "source": "Turbo rally flat-4: port injection with an ignition-cut limiter (motorsport ECU); its anti-lag is not modelled yet (ROADMAP)"
+      "heldShift": true,
+      "source": "Turbo rally flat-4: port injection with an ignition-cut limiter (motorsport ECU); set up for a stage it has anti-lag (DESIGN 6.1.1)"
     }
   },
   "exhaust": {

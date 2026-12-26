@@ -44,14 +44,14 @@ class TurboModel {
  public:
   TurboModel(const TurboSpec&, const EngineSpec&, float fs);
   // engineKgS: air into the cylinders; load: trapped charge re atmospheric
-  void step(float engineKgS, float load, float rpm, bool throttleClosed, bool fuelCut);
+  void step(float engineKgS, float load, float rpm, bool throttleClosed, bool fuelCut, float gasK = 0.f);  // gasK: before the turbine; 0: as the load says
   const TurboState& state() const { return s_; }
   bool fitted() const { return spec_.fitted; }
   void reset();
   float inertia() const { return inertia_; }
 
  private:
-  void update(float dt, float engineKgS, float load, float rpm, float absKgS, float compW, bool fuelCut);
+  void update(float dt, float engineKgS, float load, float rpm, float absKgS, float compW, bool fuelCut, float gasK);
   float compressorRise(float mc, float U) const;
   TurboSpec spec_;
   float redline_, fs_, inertia_, nozzleArea_, bovArea_, inducerArea_, chargeVolume_;

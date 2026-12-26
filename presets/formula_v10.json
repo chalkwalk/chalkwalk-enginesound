@@ -60,6 +60,7 @@
       "overrunCut": true,
       "overrunRetardDeg": 0,
       "limiter": "fuel",
+      "heldShift": true,
       "source": "3.0 L V10 of a 2004-05 open-wheel racing formula: port injection (direct injection was not allowed), fuel cut on the overrun and at the limiter; bore 96 mm and stroke 41.4 mm as published for a 90-degree engine of 2005 (2,997 cc), here on a 72-degree vee, which fires evenly with a 144-degree five-throw crank; ~900 hp at 19,000 rpm; cams, rod length, inertia and idle are priors; peakBmep (gross, before the model's friction of ~0.3 MPa at 18,500 rpm) is set so that the brake power comes to ~670 kW (900 hp) at 18,500 rpm, a brake mean pressure of ~1.45 MPa, and its peak at 0.8 of the redline puts the torque peak near 15,000 rpm, as published torque curves of the class show"
     }
   },

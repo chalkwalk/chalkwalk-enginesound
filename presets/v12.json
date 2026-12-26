@@ -64,6 +64,7 @@
       "overrunCut": true,
       "overrunRetardDeg": 0,
       "limiter": "fuel",
+      "heldShift": true,
       "source": "Modern grand-touring V12: direct injection, overrun fuel cut-off, fuel-cut limiter (stock road calibration)"
     }
   },

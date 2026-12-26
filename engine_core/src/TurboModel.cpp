@@ -60,7 +60,7 @@ float TurboModel::compressorRise(float mc, float U) const {
   return dpHold_ * shape - head;
 }
 
-void TurboModel::step(float engineKgS, float load, float rpm, bool throttleClosed, bool fuelCut) {
+void TurboModel::step(float engineKgS, float load, float rpm, bool throttleClosed, bool fuelCut, float gasK) {
   if (!spec_.fitted) return;
   const float dt = 1.f / fs_;
   const float U = s_.omega * 0.5f * spec_.compressorDiameter;
@@ -91,12 +91,12 @@ void TurboModel::step(float engineKgS, float load, float rpm, bool throttleClose
   accKgS_ += engineKgS; accLoad_ += load; accRpm_ += rpm;
   if (++count_ < kEvery) return;
   const float inv = 1.f / float(count_);
-  update(float(count_) / fs_, accKgS_ * inv, accLoad_ * inv, accRpm_ * inv, accAbsKgS_ * inv, accW_ * inv, fuelCut);
+  update(float(count_) / fs_, accKgS_ * inv, accLoad_ * inv, accRpm_ * inv, accAbsKgS_ * inv, accW_ * inv, fuelCut, gasK);
   count_ = 0;
   accKgS_ = accLoad_ = accRpm_ = accAbsKgS_ = accW_ = 0;
 }
 
-void TurboModel::update(float dt, float engineKgS, float load, float rpm, float absKgS, float compW, bool fuelCut) {
+void TurboModel::update(float dt, float engineKgS, float load, float rpm, float absKgS, float compW, bool fuelCut, float gasK) {
   const float D = spec_.compressorDiameter;
   const float U = s_.omega * 0.5f * D;
   const float boost = s_.chargePa - kAtm;
@@ -121,7 +121,7 @@ void TurboModel::update(float dt, float engineKgS, float load, float rpm, float 
   const float wgT = std::clamp((boost - 0.65f * set) / (1.5f * set) + wgInt_, 0.f, 1.f);
   s_.wastegate += (wgT - s_.wastegate) * std::min(1.f, dt / 0.02f);  // diaphragm actuator
   // turbine: nozzle + wastegate port pass the exhaust flow; solve the inlet pressure
-  s_.turbineInK = fuelCut ? kFuelCutExhaustK : exhaustGasK(rpm, load);
+  s_.turbineInK = gasK > 0.f ? gasK : fuelCut ? kFuelCutExhaustK : exhaustGasK(rpm, load);
   const float mt = engineKgS * (fuelCut ? 1.f : 1.07f);
   const float A = nozzleArea_ * (1.f + 2.f * s_.wastegate);
   const float k = 0.9f * A / std::sqrt(kR * s_.turbineInK);

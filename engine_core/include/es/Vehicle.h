@@ -60,6 +60,9 @@ struct Controls {
   float externalRpm = 0, externalSpeedMs = 0;
   float externalTorqueNm = 0;    // an electric car's motors, driving or regenerating (both together)
   float externalPower = 1.f;    // of its full power that a damaged engine still gives (EngineState::whole)
+  bool externalAntiLag = false;   // it has anti-lag, switched on
+  bool externalLimiter = false;   // the outside engine is at its rev limiter
+  bool externalShiftCut = false;  // its gearbox's control is cutting the engine for a change up
   bool externalRunning = true;  // false: the outside engine has stopped (no firing; the crank only turned)
   // an electric car's front and rear motors: whether each drives, and whether its wheels still turn it
   bool motorOn[2] = {true, true}, motorTurns[2] = {true, true};
@@ -81,6 +84,8 @@ struct EngineState {
   float manifoldPa = 101325, throttle = 0, torqueNm = 0;
   bool fuelCut = false, running = false;
   bool sparkCut = false;   // fuel metered, not fired (EngineCoreOut)
+  float cutShare = 1.f;    // of the cycles, while sparkCut
+  bool antiLag = false;
   float whole = 1.f;       // of its cycles that a damaged engine still fires: 1, all
   float retardDeg = 0;     // spark retard from MBT
   int gear = 0;

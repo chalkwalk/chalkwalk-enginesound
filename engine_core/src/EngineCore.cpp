@@ -8,7 +8,7 @@ constexpr float kAtm = 101325.f;
 float clampf(float x, float a, float b) { return std::min(std::max(x, a), b); }
 }  // namespace
 
-FuelDecision fuelDecision(const FuelSpec& f, bool overrun, bool limiter, bool running) {
+FuelDecision fuelDecision(const FuelSpec& f, bool overrun, bool limiter, bool running, bool shift) {
   FuelDecision d;
   if (!running) { d.fuelCut = true; return d; }
   if (overrun && f.system != FuelSystem::Carburettor) {
@@ -16,8 +16,15 @@ FuelDecision fuelDecision(const FuelSpec& f, bool overrun, bool limiter, bool ru
     else if (f.overrunCut) d.fuelCut = true;
   }
   // a carburettor cannot stop its fuel, so its limiter can only cut the spark
-  if (limiter) {
-    if (f.limiter == CutMode::Spark || f.system == FuelSystem::Carburettor) d.sparkCut = true;
+  if (limiter || shift) {
+    if (f.system == FuelSystem::Carburettor) d.sparkCut = true;
+    else if (f.limiter == CutMode::Spark) {
+      // a motorsport ECU's: it leaves out three cycles in five and fires the rest so late that they give next to no torque and are still
+      // burning as the exhaust opens, which lights what the others left (a tuner's 60 %; the 50 degrees a prior, as the crackle map's: DESIGN §6.1.1)
+      d.sparkCut = true;
+      d.cutShare = 0.6f;
+      d.retardDeg = 50.f;
+    } else if (shift && f.overrunRetardDeg > 0.f) d.retardDeg = f.overrunRetardDeg;  // (a crackle map's bark: the fuel stays, the spark goes late)
     else d.fuelCut = true;
   }
   return d;
@@ -41,6 +48,14 @@ void EngineCore::reset(float manifoldPa) {
 float EngineCore::wotBmep(float rpm) const {
   const float x = rpm / e_.redlineRpm;
   return e_.peakBmep * clampf(1.f - 1.2f * (x - e_.peakBmepAt) * (x - e_.peakBmepAt), 0.5f, 1.f);
+}
+
+float EngineCore::pedalFor(float torqueNm, float rpm, float aheadPa) const {
+  const float torqueScale = vd_ / (4.f * float(M_PI)), lost = (0.02f + 1.5e-5f * rpm) * 1e6f + kAtm - manifoldPa_;
+  const float eff = (torqueNm / torqueScale + lost) / wotBmep(rpm);
+  const float floor = clampf(0.28f - 0.08f * rpm / e_.redlineRpm, 0.20f, 0.28f) * kAtm;
+  const float f = clampf(((0.18f + 0.82f * eff) * kAtm - floor) / std::max(aheadPa - floor, 1.f), 0.f, 1.f);
+  return 1.f - std::sqrt(1.f - f);
 }
 
 // A permanent-magnet motor and its inverter: constant torque up to the base speed, constant power
@@ -70,9 +85,11 @@ EngineCoreOut EngineCore::stepMotor(float dt, float rpm, float pedal, bool runni
   return o;
 }
 
-EngineCoreOut EngineCore::step(float dt, float rpm, float pedal, float aheadPa, bool running) {
+EngineCoreOut EngineCore::step(float dt, float rpm, float pedal, float aheadPa, bool running, bool shift) {
   if (e_.motor.fitted) return stepMotor(dt, rpm, pedal, running);
   const float torqueScale = vd_ / (4.f * float(M_PI));  // N·m per Pa of mean pressure
+  const bool lag = armed_ && running && pedal < 0.02f && rpm > kAntiLagRpm;
+  if (lag) pedal = kAntiLagPedal;
   // Idle controller: PI on bypass air, only while running.
   if (running) {
     const float err = (e_.idleRpm - rpm) / e_.idleRpm;
@@ -106,8 +123,10 @@ EngineCoreOut EngineCore::step(float dt, float rpm, float pedal, float aheadPa, 
   // threshold by the wheels cuts and refires cycle by cycle (audible misses).
   if (pedal >= 0.02f || rpm < 1.15f * e_.idleRpm) overrun_ = false;
   else if (rpm > 1.4f * e_.idleRpm && idleAir_ <= 0.f) overrun_ = true;
-  const FuelDecision fd = fuelDecision(e_.fuel, overrun_, limiter_, running);
-  o.fuelCut = fd.fuelCut; o.sparkCut = fd.sparkCut; o.retardDeg = fd.retardDeg;
+  const FuelDecision fd = fuelDecision(e_.fuel, overrun_, limiter_ || told_ || lag, running, shift);
+  o.antiLag = lag;
+  o.limiter = limiter_ || told_;
+  o.fuelCut = fd.fuelCut; o.sparkCut = fd.sparkCut; o.retardDeg = fd.retardDeg; o.cutShare = fd.cutShare;
 
   // indicated work above the charge needed to overcome residuals and heat loss
   const float eff = clampf((o.load - 0.18f) / 0.82f, 0.f, 2.f);

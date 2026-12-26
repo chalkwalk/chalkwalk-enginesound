@@ -25,6 +25,9 @@ struct FuelSpec {
   // degrees from MBT, so the burn is still going when the exhaust valve opens
   float overrunRetardDeg = 0;
   CutMode limiter = CutMode::Fuel;
+  // how it changes up: the throttle held open and the engine cut for the change by its control (a racing or automated box), or
+  // the driver's foot lifted (a manual one)
+  bool heldShift = false;
   // the fuel film on the port and manifold walls (Aquino, SAE 810494, the "x-tau"
   // model): the fraction X of the metered fuel that lands on the wall, and the
   // time the film takes to evaporate. Negative: the system's default.

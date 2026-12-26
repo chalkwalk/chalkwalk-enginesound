@@ -104,6 +104,34 @@ TEST_CASE("follow_mode_runs_turbo") {
   CHECK(v.state().boostPa > 0.8f * 80000.f);
 }
 
+TEST_CASE("follow_mode_is_told_of_the_limiter") {
+  // the outside engine cuts the moment it is there, so its speed, seen 60 times a second, never shows it
+  Vehicle v(test::i4(), test::hatch(), FS);
+  Controls c; c.external = true; c.externalRpm = 0.99f * test::i4().redlineRpm; c.throttle = 1; c.gear = 2;
+  run(v, 0.3f, c);
+  CHECK_FALSE(v.state().fuelCut);
+  c.externalLimiter = true;
+  run(v, 0.02f, c);
+  CHECK(v.state().fuelCut);
+}
+
+TEST_CASE("anti_lag_keeps_the_turbo_turning_with_the_foot_off") {
+  TurboSpec t; t.fitted = true; t.compressorDiameter = 0.052f; t.turbineAR = 0.63f; t.wastegateBoostPa = 80000.f;
+  auto boost = [&](bool fitted) {
+    Vehicle v(test::flat4(), test::hatch(), FS, t);
+    Controls c; c.external = true; c.externalAntiLag = fitted; c.externalRpm = 5000; c.throttle = 1; c.gear = 3;
+    run(v, 3.f, c);
+    c.throttle = 0;
+    run(v, 0.6f, c);
+    CHECK(v.state().torqueNm < 0.f);  // (it still slows the car)
+    return v.state().boostPa;
+  };
+  const float with = boost(true), without = boost(false);
+  MESSAGE("boost 0.6 s after the foot is off: " << with << " Pa with anti-lag, " << without << " without");
+  CHECK(with > 0.4f * 80000.f);
+  CHECK(without < 0.25f * 80000.f);
+}
+
 TEST_CASE("follow_mode_overrun_cuts_fuel") {
   Vehicle v(test::i4(), test::hatch(), FS);
   Controls c; c.external = true; c.externalRpm = 5000; c.throttle = 1; c.gear = 3;

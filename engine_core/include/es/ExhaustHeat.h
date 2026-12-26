@@ -32,5 +32,6 @@ inline float exhaustGasK(float rpm, float load) {
 }
 // On a fuel cut only air passes, warmed by the walls (prior)
 constexpr float kFuelCutExhaustK = 550.f;
+constexpr float kAntiLagK = 1350.f;  // before the turbine, with anti-lag burning in the manifold ("over 1100 degrees", a magazine's figure)
 
 }  // namespace es

@@ -1,4 +1,5 @@
 #include "es/Vehicle.h"
+#include "es/ExhaustHeat.h"
 #include <algorithm>
 #include <cmath>
 
@@ -38,7 +39,8 @@ void Vehicle::stepTurbo() {
   const float pm = std::max(s_.manifoldPa, 0.25f * kAtm);
   const float kgs = s_.running ? 0.85f * pm / (287.f * 320.f) * vd_ * s_.rpm / 120.f : 0.f;
   const bool closed = (ctl_.forced ? ctl_.forcedLoad : ctl_.throttle) < 0.1f;
-  turbo_.step(kgs, s_.load, s_.rpm, closed, s_.fuelCut || s_.sparkCut);
+  // (a cut that leaves some cycles fired burns the rest in the manifold: the turbine stays hot)
+  turbo_.step(kgs, s_.load, s_.rpm, closed && !s_.antiLag, s_.fuelCut || (s_.sparkCut && s_.cutShare >= 1.f), s_.antiLag ? kAntiLagK : 0.f);
   s_.turbo = turbo_.state();
   s_.turboRpm = s_.turbo.omega * kRadToRpm;
   s_.boostPa = s_.turbo.chargePa - kAtm;
@@ -62,7 +64,7 @@ const EngineState& Vehicle::step() {
       // a forced closed throttle is overrun
       const bool overrun = ctl_.forcedLoad < 0.02f;
       const FuelDecision fd = fuelDecision(e_.fuel, overrun, rpm >= e_.redlineRpm, true);
-      s_.fuelCut = fd.fuelCut; s_.sparkCut = fd.sparkCut; s_.retardDeg = fd.retardDeg;
+      s_.fuelCut = fd.fuelCut; s_.sparkCut = fd.sparkCut; s_.retardDeg = fd.retardDeg; s_.cutShare = fd.cutShare;
     }
     s_.throttle = ctl_.forcedLoad;
     if (e_.motor.fitted)
@@ -72,14 +74,17 @@ const EngineState& Vehicle::step() {
   } else if (ctl_.external) {
     // Follow the outside driveline: its physics integrates the crank.
     s_.running = ctl_.externalRunning;
-    s_.throttle = ctl_.throttle;
+    s_.throttle = slew(s_.throttle, ctl_.throttle, dt / 0.06f);  // (likewise: a plate that jumped 60 times a second was heard)
     stepTurbo();
     const float ahead = turbo_.fitted() ? turbo_.state().chargePa : kAtm;
     s_.rpm = slew(s_.rpm, std::max(ctl_.externalRpm, 0.f), 200000.f * dt);  // smooths frame steps
     s_.omega = s_.rpm / kRadToRpm;
-    const EngineCoreOut o = core_.step(dt, s_.rpm, ctl_.throttle, ahead, ctl_.externalRunning);
+    core_.tellLimiter(ctl_.externalLimiter);
+    core_.setAntiLag(ctl_.externalAntiLag);
+    const EngineCoreOut o = core_.step(dt, s_.rpm, s_.throttle, ahead, ctl_.externalRunning, ctl_.externalShiftCut);
     s_.manifoldPa = o.manifoldPa; s_.load = o.load; s_.fuelCut = o.fuelCut; s_.torqueNm = o.torqueNm;
-    s_.sparkCut = o.sparkCut; s_.retardDeg = o.retardDeg;
+    s_.sparkCut = o.sparkCut; s_.retardDeg = o.retardDeg; s_.cutShare = o.cutShare;
+    s_.antiLag = o.antiLag;
     if (e_.motor.fitted) s_.torqueNm = ctl_.externalTorqueNm;
     s_.gear = std::min<int>(std::max(ctl_.gear, 0), (int)car_.gearRatios.size());
     s_.speedMs = ctl_.externalSpeedMs;
@@ -97,7 +102,7 @@ const EngineState& Vehicle::step() {
     const float ahead = turbo_.fitted() ? turbo_.state().chargePa : kAtm;
     const EngineCoreOut o = core_.step(dt, s_.rpm, ctl_.throttle, ahead, s_.running);
     s_.manifoldPa = o.manifoldPa; s_.load = o.load; s_.fuelCut = o.fuelCut;
-    s_.sparkCut = o.sparkCut; s_.retardDeg = o.retardDeg;
+    s_.sparkCut = o.sparkCut; s_.retardDeg = o.retardDeg; s_.cutShare = o.cutShare;
     const float tInd = o.indicatedNm;
     float tLoss = tInd - o.torqueNm;
     if (s_.omega <= 0.f) tLoss = 0.f;

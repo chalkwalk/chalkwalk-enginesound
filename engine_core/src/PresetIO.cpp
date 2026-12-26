@@ -42,7 +42,7 @@ std::string serializeConfig(const CarConfig& c) {
         {"redlineRpm", e.redlineRpm}, {"idleRpm", e.idleRpm}, {"inertia", e.inertia}, {"peakBmep", e.peakBmep}, {"peakBmepAt", e.peakBmepAt},
         {"fuel", [&] {
            json f = {{"system", e.fuel.system}, {"overrunCut", e.fuel.overrunCut},
-                     {"overrunRetardDeg", e.fuel.overrunRetardDeg}, {"limiter", e.fuel.limiter}};
+                     {"overrunRetardDeg", e.fuel.overrunRetardDeg}, {"limiter", e.fuel.limiter}, {"heldShift", e.fuel.heldShift}};
            if (e.fuel.filmX >= 0.f) f["filmX"] = e.fuel.filmX;
            if (e.fuel.filmTauS > 0.f) f["filmTauS"] = e.fuel.filmTauS;
            if (!e.fuel.source.empty()) f["source"] = e.fuel.source;
@@ -141,6 +141,7 @@ std::optional<CarConfig> parseConfig(std::string_view text, std::string* err) {
       e.fuel.limiter = json(lim).get<CutMode>();
       e.fuel.overrunCut = f.value("overrunCut", e.fuel.overrunCut);
       e.fuel.overrunRetardDeg = f.value("overrunRetardDeg", e.fuel.overrunRetardDeg);
+      e.fuel.heldShift = f.value("heldShift", e.fuel.heldShift);
       e.fuel.filmX = f.value("filmX", e.fuel.filmX);
       e.fuel.filmTauS = f.value("filmTauS", e.fuel.filmTauS);
       e.fuel.source = f.value("source", std::string());

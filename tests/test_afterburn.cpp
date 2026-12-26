@@ -49,6 +49,46 @@ TEST_CASE("fuel_system_decides_the_cuts") {
   CHECK(fuelDecision(carb, false, false, false).fuelCut);  // stopped
 }
 
+TEST_CASE("a_change_up_cuts_each_engine_its_own_way") {
+  FuelSpec port, carb, pops, race;
+  carb.system = FuelSystem::Carburettor;
+  pops.overrunRetardDeg = 50.f;
+  race.limiter = CutMode::Spark;
+  CHECK(fuelDecision(port, false, false, true, true).fuelCut);
+  CHECK(fuelDecision(carb, false, false, true, true).sparkCut);
+  const FuelDecision bark = fuelDecision(pops, false, false, true, true), bang = fuelDecision(race, false, false, true, true);
+  CHECK_FALSE(bark.fuelCut);
+  CHECK_FALSE(bark.sparkCut);
+  CHECK(bark.retardDeg == 50.f);
+  CHECK(bang.sparkCut);
+  CHECK(bang.cutShare < 1.f);
+  CHECK(bang.retardDeg > 0.f);
+}
+
+TEST_CASE("a_cut_bangs_only_if_some_cylinders_still_fire_late") {
+  // what the cut ones leave lights on the gas of those fired late, where the headers meet
+  auto pops = [](float share, float retard) {
+    const EngineSpec e = test::i4();
+    const ExhaustSpec x = test::exhaustI4();
+    auto net = Network::build(e, x, FS, 2);
+    Combustion comb(e, FS, {}, x);
+    comb.afterburn().setWallK(900.f);
+    EngineState s;
+    s.rpm = 6500.f; s.omega = s.crankOmega = s.rpm / 9.5493f; s.load = s.throttle = 1.f; s.running = true;
+    int before = 0;
+    for (int i = 0; i < int(2 * FS); ++i) {
+      if (i == int(FS)) { before = comb.afterburn().stats().pops; s.sparkCut = true; s.cutShare = share; s.retardDeg = retard; }
+      s.crankDeg = std::fmod(s.crankDeg + 6. * s.rpm / FS, 720.);
+      comb.pre(s, *net); net->tick(); comb.post(s, *net);
+    }
+    return comb.afterburn().stats().pops - before;
+  };
+  const int all = pops(1.f, 0.f), some = pops(0.6f, 50.f);
+  MESSAGE("bangs in a second: every spark cut " << all << ", three in five " << some);
+  CHECK(all == 0);
+  CHECK(some > 20);
+}
+
 TEST_CASE("fuel_spec_round_trips_through_a_preset") {
   CarConfig c;
   c.engine = test::i4();
@@ -56,6 +96,7 @@ TEST_CASE("fuel_spec_round_trips_through_a_preset") {
   c.engine.fuel.system = FuelSystem::Carburettor;
   c.engine.fuel.limiter = CutMode::Spark;
   c.engine.fuel.overrunRetardDeg = 12.f;
+  c.engine.fuel.heldShift = true;
   c.engine.fuel.source = "test";
   std::string err;
   const auto parsed = parseConfig(serializeConfig(c), &err);
@@ -64,6 +105,7 @@ TEST_CASE("fuel_spec_round_trips_through_a_preset") {
   CHECK(back.engine.fuel.system == FuelSystem::Carburettor);
   CHECK(back.engine.fuel.limiter == CutMode::Spark);
   CHECK(back.engine.fuel.overrunRetardDeg == 12.f);
+  CHECK(back.engine.fuel.heldShift);
   CHECK(back.engine.fuel.source == "test");
 }
 

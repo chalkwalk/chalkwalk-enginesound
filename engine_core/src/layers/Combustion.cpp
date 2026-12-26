@@ -171,12 +171,13 @@ void Combustion::pre(const EngineState& s, Network& net) {
         const int ill = int(std::ceil(lost));
         hurt = ill_[size_t(c)] < ill && uni() * float(ill) < lost;
       }
-      k.fired = !hurt && s.running && !s.sparkCut && k.fuel > 0.f && phi >= Afterburn::leanLimit(kChargeK) &&
+      const bool cut = s.sparkCut && (s.cutShare >= 1.f || uni() < s.cutShare);
+      k.fired = !hurt && s.running && !cut && k.fuel > 0.f && phi >= Afterburn::leanLimit(kChargeK) &&
                 phi <= kRichMisfire && !diluted;
       if (k.fired) ++counts_.fired;
       else if (hurt) ++counts_.hurt;
       else if (k.fuel <= 0.f || !s.running) ++counts_.noFuel;
-      else if (s.sparkCut) ++counts_.spark;
+      else if (cut) ++counts_.spark;
       else if (phi < Afterburn::leanLimit(kChargeK)) ++counts_.lean;
       else if (phi > kRichMisfire) ++counts_.rich;
       else ++counts_.diluted;

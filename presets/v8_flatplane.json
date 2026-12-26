@@ -52,6 +52,7 @@
       "overrunCut": true,
       "overrunRetardDeg": 50,
       "limiter": "fuel",
+      "heldShift": true,
       "source": "Modern supercar in its sport calibration: fuel kept on over-run with the spark retarded to ~10 deg ATDC against ~40 deg BTDC at MBT for light load, i.e. ~50 deg (tuner practice for 'crackle' maps; the 50 is a prior)"
     }
   },
