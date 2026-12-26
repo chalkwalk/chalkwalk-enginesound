@@ -241,7 +241,7 @@ void OtherCars::process(float* L, float* R, int n) {
       const DirectTable* t = table_[i].load(std::memory_order_acquire);
       const bool on = c.on && t;
       if (!on && p.fade < 1e-4f) { p.on = false; continue; }
-      if (on && !p.on) { p.on = p.fresh = true; std::fill(p.line.begin(), p.line.end(), 0.f); p.crash.hush(); }
+      if (on && !p.on) { p.on = p.fresh = true; std::fill(p.line.begin(), p.line.end(), 0.f); p.crash.hush(); p.echoes.hush(); }
       const float to[3] = {c.x, c.y, c.z};
       // a cut to another camera: not a car crossing 40 m in a frame, but a new place to listen from
       if (std::hypot(to[0] - p.to[0], to[1] - p.to[1], to[2] - p.to[2]) > 40.f) p.fresh = true;
@@ -276,7 +276,9 @@ void OtherCars::process(float* L, float* R, int n) {
         dry_[size_t(s)] += p.crash.pointOut(0);
       }
       const float fk = 1.f - std::exp(-1.f / (0.03f * fs_));
+      p.echoes.set(on ? c.echoes : EchoSet{}, 0.f, 0.f, 0.f);
       for (int s = 0; s < len; ++s) {
+        p.echoes.step(p.fade * dry_[size_t(s)], L[off + s], R[off + s]);
         const unsigned w = (w_ + unsigned(s)) & (kLine - 1);
         p.line[w] = dry_[size_t(s)];
         p.fade += fk * ((on ? 1.f : 0.f) - p.fade);

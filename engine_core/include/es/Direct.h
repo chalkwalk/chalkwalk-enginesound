@@ -5,6 +5,7 @@
 // cycle; all taken from the full model (render/DirectFit.h), so from the engine's specification. The voice
 // builds one cycle of sound from it a hundred times a second and plays it at the crank's speed.
 #include "es/Clatter.h"
+#include "es/Echoes.h"
 #include "es/Handoff.h"
 #include "es/Vehicle.h"
 #include "es/layers/Crash.h"
@@ -81,6 +82,7 @@ struct OtherCar {
   bool fuelCut = false, running = false, on = false;
   TyreContact tyres[4];                // sliding (their rolling is `speed`'s)
   Blow blow;
+  EchoSet echoes;                      // off the walls: each from the listener too
 };
 constexpr int kMaxOthers = 8;
 struct OtherCarsState {
@@ -101,6 +103,7 @@ class OtherCars {
     DirectVoice voice;
     Tyres tyres;  // squeal and scrub, as the player's own
     Crash crash;
+    Echoes echoes;
     Blow blow;  // the last told of (a paused race tells nothing, and must not sound it again)
     std::vector<float> line;
     float to[3] = {}, mid[3] = {}, at[3] = {};  // smoothed twice, so that a frame's step isn't heard
@@ -108,7 +111,7 @@ class OtherCars {
     double delay[2] = {}, delayTo[2] = {};
     float gain = 0, gainTo = 0;
     bool on = false, fresh = true;
-    Path(float fs, uint32_t seed) : voice(fs, seed), tyres(fs), crash(fs) {}
+    Path(float fs, uint32_t seed) : voice(fs, seed), tyres(fs), crash(fs), echoes(fs) {}
   };
   float fs_, headA1_, headK_;
   std::vector<Path> path_;

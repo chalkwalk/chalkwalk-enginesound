@@ -13,6 +13,12 @@ Echoes::Echoes(float fs) : fs_(fs), line_(size_t(1) << 15, 0.f), mask_((1u << 15
   follow_ = 1.f - std::exp(-1.f / (0.03f * fs));
 }
 
+void Echoes::hush() {
+  std::fill(line_.begin(), line_.end(), 0.f);
+  for (Voice& v : voice_) v = Voice{};
+  live_ = 0;
+}
+
 void Echoes::set(const EchoSet& s, float lx, float ly, float lz) {
   for (Voice& v : voice_) v.wanted = false;
   for (int i = 0; i < std::min(s.n, EchoSet::kMost); ++i) {
@@ -31,7 +37,8 @@ void Echoes::set(const EchoSet& s, float lx, float ly, float lz) {
       const float round = th < 0.5f * kPi ? -std::cos(th) : th - 0.5f * kPi, alpha = 1.05f + 0.95f * std::cos(th * 1.2f);
       Ear& a = v->ear[k];
       a.to = std::clamp((d + kHead * round) / kC * fs_, 1.f, float(mask_ - 2));
-      if (fresh) a.delay = a.to;
+      // (a new one; or heard from another place altogether, 30 m or more away: a cut, not a drive)
+      if (fresh || std::fabs(a.to - a.delay) > 30.f / kC * fs_) { a.delay = a.mid = a.to; a.g = 0.f; }
       a.gTo = std::sqrt(0.5f) * e.much / d;
       a.b0 = (headK_ + alpha) / (headK_ + 1.f);
       a.b1 = (headK_ - alpha) / (headK_ + 1.f);
@@ -55,7 +62,8 @@ void Echoes::step(float in, float& L, float& R) {
       if (v.id < 0) continue;
       for (int k = 0; k < 2; ++k) {
         Ear& a = v.ear[k];
-        a.delay += follow_ * (a.to - a.delay);  // (as the wall comes nearer the echo's pitch rises, as it should)
+        a.mid += follow_ * (a.to - a.mid);  // (twice smoothed, so that the steps from frame to frame are not heard)
+        a.delay += follow_ * (a.mid - a.delay);  // (as the wall comes nearer the echo's pitch rises, as it should)
         a.g += follow_ * (a.gTo - a.g);
         const unsigned whole = unsigned(a.delay);
         const float f = a.delay - float(whole);
