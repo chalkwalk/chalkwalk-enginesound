@@ -25,9 +25,9 @@ struct Bench {
     const RadiatorTap t = net->tap(0);
     metre = std::sqrt((t.x + 5.f) * (t.x + 5.f) + t.y * t.y + (t.z - 1.2f) * (t.z - 1.2f)) * std::sqrt(2.f);
   }
-  void hold(float rpm, float load) {
+  void hold(float rpm, float load, bool cut = false) {
     Controls c;
-    c.forced = true; c.forcedRpm = rpm; c.forcedLoad = load;
+    c.forced = true; c.forcedRpm = rpm; c.forcedLoad = load; c.forcedCut = cut;
     synth.setControls(c);
   }
   // turn: the crank's angle at each sample, in cycles, counted on (it is read every 16 samples, and runs evenly between)
@@ -141,9 +141,9 @@ DirectNode measure(Bench& b, int perCycle, int cycles) {
 }
 }  // namespace
 
-std::vector<float> steadyFull(const CarConfig& cfg, float rpm, float load, float seconds, double* crankEnd, int solo) {
+std::vector<float> steadyFull(const CarConfig& cfg, float rpm, float load, float seconds, double* crankEnd, int solo, bool cut) {
   Bench b(cfg, solo);
-  b.hold(rpm, load);
+  b.hold(rpm, load, cut);
   b.run(int(3.f * kFs));
   std::vector<float> x = b.run(int(seconds * kFs));
   if (crankEnd) *crankEnd = b.m.state.crankDeg;
@@ -164,17 +164,21 @@ DirectTable fitDirect(const CarConfig& cfg, const DirectFitOptions& o) {
   t.load = {0.f, 0.25f, 0.32f, 0.4f, 0.65f, 1.f};  // (closest where the flow through the valve turns round)
   if (cfg.turbo.fitted) t.load.push_back(1.f + cfg.turbo.wastegateBoostPa / 101325.f);
   t.node.resize(t.load.size() * t.rpm.size());
+  // (a road car's box closes the throttle to shift, and its engine meets the limiter with only the player at the wheel)
+  if (cfg.engine.fuel.heldShift) t.held.resize(t.rpm.size());
+  const size_t rows = t.load.size() + (t.held.empty() ? 0 : 1);
+  auto node = [&](size_t l, size_t i) -> DirectNode& { return l < t.load.size() ? t.node[l * t.rpm.size() + i] : t.held[i]; };
   auto row = [&](size_t l) {
     Bench b(cfg, o.soloLayer);
     for (size_t i = 0; i < per.size(); ++i) {
-      b.hold(t.rpm[i], t.load[l]);
+      b.hold(t.rpm[i], t.load[std::min(l, t.load.size() - 1)], l >= t.load.size());
       b.run(int((i == 0 ? 3.f : 0.5f) * kFs));
-      t.node[l * per.size() + i] = measure(b, per[i], std::max(o.cycles, int(0.4f * kFs / float(per[i]))));
+      node(l, i) = measure(b, per[i], std::max(o.cycles, int(0.4f * kFs / float(per[i]))));
     }
   };
   std::vector<std::thread> run;
-  for (size_t l = 0; l < t.load.size(); l += 4) {
-    for (size_t j = l; j < std::min(l + 4, t.load.size()); ++j) run.emplace_back(row, j);
+  for (size_t l = 0; l < rows; l += 4) {
+    for (size_t j = l; j < std::min(l + 4, rows); ++j) run.emplace_back(row, j);
     for (auto& th : run) th.join();
     run.clear();
   }
@@ -194,9 +198,9 @@ DirectTable fitDirect(const CarConfig& cfg, const DirectFitOptions& o) {
       }
     if (sum > best) { best = sum; tau = d; }
   }
-  for (size_t l = 0; l < t.load.size(); ++l)
+  for (size_t l = 0; l < rows; ++l)
     for (size_t i = 0; i < t.rpm.size(); ++i) {
-      auto& ord = t.node[l * t.rpm.size() + i].order;
+      auto& ord = node(l, i).order;
       for (size_t k = 0; k < ord.size(); ++k) ord[k] *= std::complex<float>(std::polar(1., 2. * M_PI * double(k + 1) * t.rpm[i] / 120. * tau));
     }
   return t;

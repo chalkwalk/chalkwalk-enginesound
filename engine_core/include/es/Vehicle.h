@@ -54,6 +54,7 @@ struct Controls {
   bool starter = false;
   bool forced = false;                        // bypass dynamics: drive rpm/load directly
   float forcedRpm = 0, forcedLoad = 0;
+  bool forcedCut = false;                     // and its fuel or spark cut as in a shift with the foot down
   // follow an outside driveline (the race test bed): crank speed and road speed
   // come from its physics; throttle and gear are taken as given; air, fuel cut and
   // turbo still run here

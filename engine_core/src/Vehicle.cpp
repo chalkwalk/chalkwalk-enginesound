@@ -63,7 +63,7 @@ const EngineState& Vehicle::step() {
     {
       // a forced closed throttle is overrun
       const bool overrun = ctl_.forcedLoad < 0.02f;
-      const FuelDecision fd = fuelDecision(e_.fuel, overrun, rpm >= e_.redlineRpm, true);
+      const FuelDecision fd = fuelDecision(e_.fuel, overrun, rpm >= e_.redlineRpm, true, ctl_.forcedCut);
       s_.fuelCut = fd.fuelCut; s_.sparkCut = fd.sparkCut; s_.retardDeg = fd.retardDeg; s_.cutShare = fd.cutShare;
     }
     s_.throttle = ctl_.forcedLoad;

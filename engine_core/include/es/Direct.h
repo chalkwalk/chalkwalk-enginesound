@@ -41,6 +41,7 @@ struct DirectTable {
   uint32_t source = 0;
   std::vector<float> rpm, load;   // load[0] = 0: the closed throttle, fuel cut
   std::vector<DirectNode> node;   // [load * rpm.size() + rpm]
+  std::vector<DirectNode> held;   // [rpm], or none: foot down, fuel or spark cut, as such an engine's box shifts
   const DirectNode& at(size_t l, size_t r) const { return node[l * rpm.size() + r]; }
   bool save(const std::string& path) const;
   static std::shared_ptr<const DirectTable> read(const std::string& path);  // null if missing or broken
@@ -51,7 +52,8 @@ class DirectVoice {
  public:
   explicit DirectVoice(float fs, uint32_t seed = 1);
   void setTable(const DirectTable* t) { table_ = t; }  // (kept alive by the caller)
-  void set(float rpm, float load, bool fuelCut, bool running) { rpm_ = rpm; load_ = load; cut_ = fuelCut; run_ = running; }
+  // fuelCut: as with the foot off; held: with it down (a shift, a limiter), where the table has it
+  void set(float rpm, float load, bool fuelCut, bool running, bool held = false) { rpm_ = rpm; load_ = load; cut_ = fuelCut; run_ = running; held_ = held; }
   // the tyres' roar at this road speed and surface (layers/Rolling.h has the levels and their source); 0: none
   void setRoad(float speedMs, int surface, float wet = 0.f) { speed_ = speedMs; surface_ = surface; wet_ = wet; }
   void process(float* out, int n);  // pressure at 1 m, written
@@ -59,10 +61,10 @@ class DirectVoice {
   static constexpr int kCycle = 2048, kHop = 512;
   void build();
   const DirectTable* table_ = nullptr;
-  float fs_, speed_ = 0, rpm_ = 0, load_ = 0, cutMix_ = 0, level_ = 0;
+  float fs_, speed_ = 0, rpm_ = 0, load_ = 0, cutMix_ = 0, heldMix_ = 0, level_ = 0;
   int surface_ = 0;
   float wet_ = 0;
-  bool cut_ = false, run_ = false;
+  bool cut_ = false, run_ = false, held_ = false;
   double phase_ = 0;  // of a cycle
   int left_ = 0;
   uint32_t rng_;
@@ -79,7 +81,7 @@ struct OtherCar {
   float rpm = 0, load = 0, speed = 0;  // speed: m/s over the road
   float wet = 0;                       // the road there (TyreContact::wet)
   int surface = 0;                     // under its wheels (TyreContact::surface); -1: off the ground
-  bool fuelCut = false, running = false, on = false;
+  bool fuelCut = false, held = false, running = false, on = false;  // (DirectVoice::set)
   TyreContact tyres[4];                // sliding (their rolling is `speed`'s)
   Blow blow;
   EchoSet echoes;                      // off the walls: each from the listener too

@@ -101,6 +101,29 @@ TEST_CASE("direct_sounds_as_the_full_model_does") {
   }
 }
 
+TEST_CASE("direct_a_shift_with_the_foot_down_bangs_where_the_full_model_does") {
+  // the turbo four cuts its spark and fires late; heard with the foot down, not as with it off
+  const auto t = table("flat4_turbo_unequal");
+  REQUIRE(t->held.size() == t->rpm.size());
+  auto say = [&](const DirectTable& of, bool off, bool held) {
+    DirectVoice v(48000.f);
+    v.setTable(&of);
+    v.set(6200.f, off ? 0.f : 1.7f, off, true, held);
+    std::vector<float> x(96000);
+    v.process(x.data(), int(x.size()));
+    return db(x, 24000);
+  };
+  const double full = db(render::steadyFull(preset("flat4_turbo_unequal"), 6200.f, t->load.back(), 1.5f, nullptr, -1, true));
+  const double cut = say(*t, false, true), off = say(*t, true, false), down = say(*t, false, false);
+  MESSAGE("6200 rpm: the full model cut " << full << " dB; the cheap one " << cut << ", foot down " << down << ", foot off " << off);
+  CHECK(std::fabs(cut - full) < 3.);
+  CHECK(cut > off + 3.);
+  // one whose box closes the throttle has no such row, and is heard as with the foot off
+  const auto plain = table("i4_na");
+  CHECK(plain->held.empty());
+  CHECK(say(*plain, false, true) == doctest::Approx(say(*plain, true, false)).epsilon(0.001));
+}
+
 TEST_CASE("direct_voice_follows_the_crank_and_stops_with_it") {
   const auto t = table("i6");
   // its strongest order's pitch is the firing rate's: three a turn

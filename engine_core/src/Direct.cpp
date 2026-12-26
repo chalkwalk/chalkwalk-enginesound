@@ -13,6 +13,7 @@ constexpr float kPi = float(M_PI), kC = 343.f, kHead = 0.0875f;
 constexpr unsigned kLine = 1u << 16;  // samples of air: 468 m at 48 kHz
 constexpr int kStep = 64;             // how often a path's delay and gain are set anew
 constexpr char kMagic[8] = {'E', 'S', 'D', 'I', 'R', '0', '0', '1'};
+constexpr char kMagicHeld[8] = {'E', 'S', 'D', 'I', 'R', '0', '0', '2'};  // the same, and `held` after the rest
 
 // four-point interpolation in a closed cycle
 inline float loopAt(const float* t, int size, float p) {
@@ -30,15 +31,17 @@ bool DirectTable::save(const std::string& path) const {
   if (!f) return false;
   auto put = [&](const void* p, size_t n) { return std::fwrite(p, 1, n, f) == n; };
   const uint32_t nr = uint32_t(rpm.size()), nl = uint32_t(load.size());
-  bool ok = put(kMagic, 8) && put(&source, 4) && put(&nr, 4) && put(&nl, 4) && put(rpm.data(), nr * 4) && put(load.data(), nl * 4);
-  for (const DirectNode& n : node) {
+  bool ok = put(held.empty() ? kMagic : kMagicHeld, 8) && put(&source, 4) && put(&nr, 4) && put(&nl, 4) && put(rpm.data(), nr * 4) && put(load.data(), nl * 4);
+  auto one = [&](const DirectNode& n) {
     float peak = 1e-12f;
     for (const auto& c : n.order) peak = std::max({peak, std::fabs(c.real()), std::fabs(c.imag())});
     std::vector<int16_t> q;
     for (const auto& c : n.order) { q.push_back(int16_t(std::lround(32767.f * c.real() / peak))); q.push_back(int16_t(std::lround(32767.f * c.imag() / peak))); }
     const uint32_t k = uint32_t(n.order.size());
     ok = ok && put(&k, 4) && put(&peak, 4) && put(q.data(), q.size() * 2) && put(n.noise.data(), sizeof n.noise) && put(n.gate.data(), sizeof n.gate) && put(&n.wander, 4) && put(&n.wanderKeep, 4);
-  }
+  };
+  for (const DirectNode& n : node) one(n);
+  for (const DirectNode& n : held) one(n);
   return std::fclose(f) == 0 && ok;
 }
 
@@ -49,21 +52,22 @@ std::shared_ptr<const DirectTable> DirectTable::read(const std::string& path) {
   auto get = [&](void* p, size_t n) { return std::fread(p, 1, n, f) == n; };
   char magic[8];
   uint32_t nr = 0, nl = 0;
-  bool ok = get(magic, 8) && !std::memcmp(magic, kMagic, 8) && get(&t->source, 4) && get(&nr, 4) && get(&nl, 4) && nr >= 2 && nr <= 256 && nl >= 2 && nl <= 32;
+  bool ok = get(magic, 8) && (!std::memcmp(magic, kMagic, 8) || !std::memcmp(magic, kMagicHeld, 8)) && get(&t->source, 4) && get(&nr, 4) && get(&nl, 4) && nr >= 2 && nr <= 256 && nl >= 2 && nl <= 32;
   if (ok) {
     t->rpm.resize(nr); t->load.resize(nl); t->node.resize(size_t(nr) * nl);
     ok = get(t->rpm.data(), nr * 4) && get(t->load.data(), nl * 4);
     for (size_t i = 1; ok && i < nr; ++i) ok = t->rpm[i] > t->rpm[i - 1];
     for (size_t i = 1; ok && i < nl; ++i) ok = t->load[i] > t->load[i - 1];
     ok = ok && t->rpm[0] > 0.f;
+    if (magic[7] == kMagicHeld[7]) t->held.resize(nr);
   }
-  for (size_t i = 0; ok && i < t->node.size(); ++i) {
+  for (size_t i = 0; ok && i < t->node.size() + t->held.size(); ++i) {
     uint32_t k = 0;
     float peak = 0;
     ok = get(&k, 4) && k < 1024 && get(&peak, 4) && std::isfinite(peak);
     if (!ok) break;
     std::vector<int16_t> q(2 * k);
-    DirectNode& n = t->node[i];
+    DirectNode& n = i < t->node.size() ? t->node[i] : t->held[i - t->node.size()];
     ok = get(q.data(), q.size() * 2) && get(n.noise.data(), sizeof n.noise) && get(n.gate.data(), sizeof n.gate) && get(&n.wander, 4) && get(&n.wanderKeep, 4);
     for (uint32_t j = 0; j < k; ++j) n.order.push_back({peak * float(q[2 * j]) / 32767.f, peak * float(q[2 * j + 1]) / 32767.f});
   }
@@ -101,17 +105,25 @@ void DirectVoice::build() {
   while (l + 1 < t.load.size() && t.load[l] < ld) ++l;
   const float fl = l > 1 ? std::clamp((ld - t.load[l - 1]) / (t.load[l] - t.load[l - 1]), 0.f, 1.f) : 1.f;
   // (a cut or a return of fuel takes an engine a cycle or two to feel: over about 40 ms)
-  cutMix_ += ((cut_ ? 1.f : 0.f) - cutMix_) * std::min(1.f, float(kHop) / (0.025f * fs_));
-  struct Part { const DirectNode* n; float w; } part[6];
+  const float ease = std::min(1.f, float(kHop) / (0.025f * fs_));
+  const bool held = held_ && !t.held.empty();
+  cutMix_ += (((cut_ || held_) && !held ? 1.f : 0.f) - cutMix_) * ease;
+  heldMix_ += ((held ? 1.f : 0.f) - heldMix_) * ease;
+  if (t.held.empty()) heldMix_ = 0.f;
+  struct Part { const DirectNode* n; float w; } part[8];
   int parts = 0;
   auto add = [&](size_t li, float w) {
     if (w < 1e-3f) return;
     part[parts++] = {&t.at(li, r - 1), w * (1.f - fr)};
     part[parts++] = {&t.at(li, r), w * fr};
   };
-  add(l - (l > 1 ? 1 : 0), (1.f - fl) * (1.f - cutMix_));
-  add(l, fl * (1.f - cutMix_));
+  add(l - (l > 1 ? 1 : 0), (1.f - fl) * (1.f - cutMix_ - heldMix_));
+  add(l, fl * (1.f - cutMix_ - heldMix_));
   add(0, cutMix_);
+  if (heldMix_ >= 1e-3f) {
+    part[parts++] = {&t.held[r - 1], heldMix_ * (1.f - fr)};
+    part[parts++] = {&t.held[r], heldMix_ * fr};
+  }
   // orders. Between loads at one speed they blend as they are: at light load the gas runs back into the cylinder as the valve
   // opens and at more it bursts out, so between the two the pulse truly passes through nothing. Between speeds the strengths
   // are blended apart from the phases, which the pipes turn: two that disagree there must not cancel
@@ -262,7 +274,7 @@ void OtherCars::process(float* L, float* R, int n) {
       p.air = std::exp(-2.f * kPi * std::min(corner, 0.45f * fs_) / fs_);
       if (p.fresh) { p.fresh = false; p.fade = 0.f; p.gain = p.gainTo; for (int e = 0; e < 2; ++e) p.delay[e] = p.delayTo[e]; }
       p.voice.setTable(t ? t : nullptr);
-      p.voice.set(c.rpm, c.load, c.fuelCut, c.running && on);
+      p.voice.set(c.rpm, c.load, c.fuelCut, c.running && on, c.held);
       p.voice.setRoad(on ? c.speed : 0.f, c.surface, c.wet);
       p.voice.process(dry_.data(), len);
       if (on) p.blow = c.blow;
