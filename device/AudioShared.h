@@ -17,6 +17,8 @@ struct AudioShared {
   std::atomic<size_t> refPos{0};
   std::atomic<int> lateCallbacks{0};
   std::atomic<float> dspLoad{0.f};  // fraction of the callback's time budget
+  std::atomic<bool> held{false};        // silent, the model stopped where it is (a paused game); fades either way
+  float holdGain = 1.f;                 // (the audio thread's)
   float L[4096], R[4096], mono[4096];
 
   // Fills `frames` of interleaved stereo. Called on the audio thread.
