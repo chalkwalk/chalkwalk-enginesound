@@ -8,12 +8,12 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import load_mono  # noqa: E402
+from common import load_mono, renderer  # noqa: E402
 from orders import ORDERS, order_levels  # noqa: E402
 from rpm_track import track  # noqa: E402
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-RENDER = os.path.join(ROOT, f"build-{os.environ.get('USER', 'user')}", "render", "es-render")
+RENDER = renderer()
 
 
 def render_sweep(d):

@@ -12,7 +12,7 @@ using namespace es;
 namespace {
 CarConfig v8(bool fitted) {
   std::stringstream ss;
-  ss << std::ifstream(std::string(ES_SOURCE_DIR) + "/presets/v8_crossplane.json").rdbuf();
+  ss << std::ifstream(std::string(ES_SOUND_DIR) + "/presets/v8_crossplane.json").rdbuf();
   auto c = parseConfig(ss.str(), nullptr);
   REQUIRE(c);
   c->engine.supercharger = {};
@@ -86,7 +86,7 @@ TEST_CASE("the_two_blown_cars_hold_the_boost_their_blowers_were_measured_at") {
   struct { const char* car; float rpm, bar; } const at[] = {{"v6_60", 5600.f, 0.83f}, {"v8_crossplane", 6000.f, 0.43f}};
   for (const auto& a : at) {
     std::stringstream ss;
-    ss << std::ifstream(std::string(ES_SOURCE_DIR) + "/presets/" + a.car + ".json").rdbuf();
+    ss << std::ifstream(std::string(ES_SOUND_DIR) + "/presets/" + a.car + ".json").rdbuf();
     const auto c = parseConfig(ss.str(), nullptr);
     REQUIRE(c);
     REQUIRE(c->engine.supercharger.fitted);

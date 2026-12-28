@@ -22,12 +22,12 @@ std::string slurp(const std::string& p) {
   return s.str();
 }
 CarConfig preset(const char* name) {
-  auto c = parseConfig(slurp(std::string(ES_SOURCE_DIR) + "/presets/" + name + ".json"), nullptr);
+  auto c = parseConfig(slurp(std::string(ES_SOUND_DIR) + "/presets/" + name + ".json"), nullptr);
   REQUIRE(c);
   return *c;
 }
 std::shared_ptr<const DirectTable> table(const char* name) {
-  auto t = DirectTable::read(std::string(ES_SOURCE_DIR) + "/presets/direct/" + name + ".esd");
+  auto t = DirectTable::read(std::string(ES_SOUND_DIR) + "/presets/direct/" + name + ".esd");
   REQUIRE_MESSAGE(t, name);
   return t;
 }
@@ -71,7 +71,7 @@ std::vector<float> voice(const DirectTable& t, float rpm, float load, float seco
 
 TEST_CASE("direct_every_preset_has_its_table") {
   int n = 0;
-  for (const auto& e : std::filesystem::directory_iterator(std::string(ES_SOURCE_DIR) + "/presets")) {
+  for (const auto& e : std::filesystem::directory_iterator(std::string(ES_SOUND_DIR) + "/presets")) {
     if (e.path().extension() != ".json") continue;
     ++n;
     const auto t = table(e.path().stem().string().c_str());

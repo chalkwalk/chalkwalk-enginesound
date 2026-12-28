@@ -12,7 +12,7 @@ namespace fs = std::filesystem;
 
 static std::vector<fs::path> presetFiles() {
   std::vector<fs::path> v;
-  for (auto& e : fs::directory_iterator(fs::path(ES_SOURCE_DIR) / "presets"))
+  for (auto& e : fs::directory_iterator(fs::path(ES_SOUND_DIR) / "presets"))
     if (e.path().extension() == ".json") v.push_back(e.path());
   return v;
 }
@@ -60,7 +60,7 @@ TEST_CASE("rejects_bad_json") {
 
 TEST_CASE("preset_firing_patterns") {
   auto gaps = [](const std::string& name) {
-    auto c = parseConfig(slurp(fs::path(ES_SOURCE_DIR) / "presets" / (name + ".json")), nullptr);
+    auto c = parseConfig(slurp(fs::path(ES_SOUND_DIR) / "presets" / (name + ".json")), nullptr);
     REQUIRE(c);
     auto a = firingAngles(c->engine);
     std::vector<float> t(a); std::sort(t.begin(), t.end());
@@ -78,7 +78,7 @@ TEST_CASE("preset_firing_patterns") {
 }
 
 TEST_CASE("formula_v10_fires_evenly_bank_by_bank") {
-  auto c = parseConfig(slurp(fs::path(ES_SOURCE_DIR) / "presets" / "formula_v10.json"), nullptr);
+  auto c = parseConfig(slurp(fs::path(ES_SOUND_DIR) / "presets" / "formula_v10.json"), nullptr);
   REQUIRE(c);
   const auto a = firingAngles(c->engine);
   REQUIRE(a.size() == 10);

@@ -8,6 +8,15 @@ import numpy as np
 from scipy.io import wavfile
 
 FS = 48000
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+
+def renderer():
+    """es-render: $ES_RENDER, or this project's own build, or that of the project it is inside."""
+    build = f"build-{os.environ.get('USER', 'user')}"
+    own = os.path.join(ROOT, build, "render", "es-render")
+    inside = os.path.join(ROOT, "..", "..", build, "libs", "enginesound", "render", "es-render")
+    return os.environ.get("ES_RENDER") or (own if os.path.exists(own) or not os.path.exists(inside) else os.path.normpath(inside))
 
 
 def load_mono(path):

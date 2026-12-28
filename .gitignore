@@ -1,0 +1,7 @@
+/build-*/
+/build/
+/references/*
+!/references/*.json
+__pycache__/
+*.wav
+/recordings/

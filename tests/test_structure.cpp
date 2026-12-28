@@ -15,7 +15,7 @@ namespace {
 constexpr float FS = 48000.f;
 
 std::shared_ptr<CarConfig> preset(const char* name) {
-  std::ifstream f(std::string(ES_SOURCE_DIR) + "/presets/" + name + ".json");
+  std::ifstream f(std::string(ES_SOUND_DIR) + "/presets/" + name + ".json");
   std::stringstream ss; ss << f.rdbuf();
   return std::make_shared<CarConfig>(*parseConfig(ss.str(), nullptr));
 }

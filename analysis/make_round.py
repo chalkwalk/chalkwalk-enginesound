@@ -26,7 +26,7 @@ BLINDWEB = "blindweb/make_round.py"
 
 
 def render_bin():
-    return os.path.join(ROOT, f"build-{os.environ.get('USER', 'user')}", "render", "es-render")
+    return renderer()
 
 
 def main():

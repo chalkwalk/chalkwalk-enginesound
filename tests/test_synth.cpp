@@ -74,7 +74,7 @@ TEST_CASE("spec_swap_is_click_free") {
 
 TEST_CASE("no_alloc_with_the_other_cars") {
   OtherCars others(FS);
-  auto tab = DirectTable::read(std::string(ES_SOURCE_DIR) + "/presets/direct/i6.esd");
+  auto tab = DirectTable::read(std::string(ES_SOUND_DIR) + "/presets/direct/i6.esd");
   REQUIRE(tab);
   Synth s(FS);
   s.setOthers(&others);

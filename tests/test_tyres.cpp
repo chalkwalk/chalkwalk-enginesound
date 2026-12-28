@@ -107,7 +107,7 @@ TEST_CASE("tyres_layer_registered") {
 
 TEST_CASE("tyre_squeal_reaches_the_output") {
   auto rmsOut = [](bool squeal, int layer = 4) {
-    std::ifstream f(std::string(ES_SOURCE_DIR) + "/presets/i4_na.json");
+    std::ifstream f(std::string(ES_SOUND_DIR) + "/presets/i4_na.json");
     std::stringstream ss; ss << f.rdbuf();
     auto cfg = std::make_shared<CarConfig>(*parseConfig(ss.str(), nullptr));
     Synth s(FS);

@@ -261,7 +261,7 @@ static double exhaustDbA(const CarConfig& c, float load, bool cut) {
 
 TEST_CASE("every_road_cars_exhaust_rises_with_the_throttle") {
   for (const char* n : {"i4_na", "i6", "v6_60", "v8_crossplane", "v12", "flat4_turbo_unequal"}) {
-    std::ifstream f(std::string(ES_SOURCE_DIR) + "/presets/" + n + ".json");
+    std::ifstream f(std::string(ES_SOUND_DIR) + "/presets/" + n + ".json");
     std::stringstream t; t << f.rdbuf();
     const CarConfig c = *parseConfig(t.str(), nullptr);
     const double light = exhaustDbA(c, 0.32f, false), half = exhaustDbA(c, 0.63f, false),

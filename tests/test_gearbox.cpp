@@ -15,7 +15,7 @@ using namespace es;
 namespace {
 constexpr float kFs = 48000.f;
 CarConfig preset(const std::string& n) {
-  std::ifstream f(std::string(ES_SOURCE_DIR) + "/presets/" + n + ".json");
+  std::ifstream f(std::string(ES_SOUND_DIR) + "/presets/" + n + ".json");
   std::stringstream t;
   t << f.rdbuf();
   std::string err;

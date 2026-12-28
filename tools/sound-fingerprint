@@ -1,0 +1,8 @@
+#!/bin/bash
+# sound-fingerprint ES-RENDER PRESETS DRIVES > FILE: a checksum of what every preset sounds like on every drive (35 s), to show that a change
+# meant to leave the sound alone has done so (same machine, same compiler). Four at a time.
+set -e
+r=$(realpath "$1") p=$2 d=$3 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+for a in "$p"/*.json; do for b in "$d"/*.json; do echo "$a $b $t/$(basename "$a" .json)-$(basename "$b" .json).wav"; done; done |
+  xargs -P4 -L1 bash -c '"$0" --preset "$1" --drive "$2" --out "$3" > /dev/null' "$r"
+(cd "$t" && sha256sum *.wav)
