@@ -9,9 +9,8 @@
 namespace es {
 
 namespace {
-constexpr float kPi = float(M_PI), kC = 343.f, kHead = 0.0875f, kBonnet = 0.316f;
-constexpr unsigned kLine = 1u << 16;  // samples of air: 468 m at 48 kHz
-constexpr int kStep = 64;             // how often a path's delay and gain are set anew
+constexpr float kPi = float(M_PI), kBonnet = 0.316f;
+constexpr int kStep = AirPath::kStep;
 constexpr char kMagic[8] = {'E', 'S', 'D', 'I', 'R', '0', '0', '1'};
 constexpr char kMagicHeld[8] = {'E', 'S', 'D', 'I', 'R', '0', '0', '2'};  // the same, and `held` after the rest
 
@@ -228,10 +227,8 @@ void DirectVoice::process(float* out, int n) {
 // ---- the other cars
 
 OtherCars::OtherCars(float fs) : fs_(fs), clatter_(fs) {
-  headK_ = std::tan(kC / kHead / fs);  // the head's corner, as Listener has it
-  headA1_ = (headK_ - 1.f) / (headK_ + 1.f);
   path_.reserve(kMaxOthers);
-  for (int i = 0; i < kMaxOthers; ++i) { path_.emplace_back(fs, uint32_t(i + 1)); path_.back().line.assign(kLine, 0.f); }
+  for (int i = 0; i < kMaxOthers; ++i) { path_.emplace_back(fs, uint32_t(i + 1)); }
   dry_.assign(kStep, 0.f);
 }
 
@@ -252,27 +249,11 @@ void OtherCars::process(float* L, float* R, int n) {
       const OtherCar& c = st_.car[i];
       const DirectTable* t = table_[i].load(std::memory_order_acquire);
       const bool on = c.on && t;
-      if (!on && p.fade < 1e-4f) { p.on = false; continue; }
-      if (on && !p.on) { p.on = p.fresh = true; std::fill(p.line.begin(), p.line.end(), 0.f); p.crash.hush(); p.echoes.hush(); }
+      if (!on && p.air.fade() < 1e-4f) { p.on = false; continue; }
+      if (on && !p.on) { p.on = true; p.air.clear(); p.crash.hush(); p.echoes.hush(); }
       const float to[3] = {c.x, c.y, c.z};
-      // a cut to another camera: not a car crossing 40 m in a frame, but a new place to listen from
-      if (std::hypot(to[0] - p.to[0], to[1] - p.to[1], to[2] - p.to[2]) > 40.f) p.fresh = true;
-      const float k = p.fresh ? 1.f : 1.f - std::exp(-float(len) / (0.03f * fs_));
-      for (int j = 0; j < 3; ++j) { p.to[j] = to[j]; p.mid[j] += k * (to[j] - p.mid[j]); p.at[j] += k * (p.mid[j] - p.at[j]); }
-      const float r = std::max(1.5f, std::hypot(p.at[0], p.at[1], p.at[2]));
-      p.gainTo = std::sqrt(0.5f) / r;
-      for (int e = 0; e < 2; ++e) {
-        const float th = std::acos(std::clamp((e == 0 ? p.at[1] : -p.at[1]) / r, -1.f, 1.f));
-        const float round = th < 0.5f * kPi ? -std::cos(th) : th - 0.5f * kPi;
-        p.delayTo[e] = std::clamp(double((r + kHead * round) / kC * fs_), 2., double(kLine - 2 * kStep));
-        const float alpha = 1.05f + 0.95f * std::cos(th * 1.2f);
-        p.b0[e] = (headK_ + alpha) / (headK_ + 1.f);
-        p.b1[e] = (headK_ - alpha) / (headK_ + 1.f);
-      }
-      // the air: 29.7 dB a km at 4 kHz (ISO 9613-1, 20 C, 50% damp), as one pole with that loss there
-      const float corner = 4000.f / std::sqrt(std::max(std::pow(10.f, 0.00297f * r) - 1.f, 0.02f));
-      p.air = std::exp(-2.f * kPi * std::min(corner, 0.45f * fs_) / fs_);
-      if (p.fresh) { p.fresh = false; p.fade = 0.f; p.gain = p.gainTo; for (int e = 0; e < 2; ++e) p.delay[e] = p.delayTo[e]; }
+      const float vel[3] = {c.vx, c.vy, c.vz};
+      p.air.aim(to, len, vel);
       p.voice.setTable(t ? t : nullptr);
       p.voice.set(c.rpm, c.load, c.fuelCut, c.running && on, c.held);
       p.voice.setRoad(on ? c.speed : 0.f, c.surface, c.wet);
@@ -301,29 +282,13 @@ void OtherCars::process(float* L, float* R, int n) {
         }
         dry_[size_t(s)] += p.crash.pointOut(0);
       }
-      const float fk = 1.f - std::exp(-1.f / (0.03f * fs_));
       p.echoes.set(on ? c.echoes : EchoSet{}, 0.f, 0.f, 0.f);
       for (int s = 0; s < len; ++s) {
-        p.echoes.step(p.fade * dry_[size_t(s)], L[off + s], R[off + s]);
-        const unsigned w = (w_ + unsigned(s)) & (kLine - 1);
-        p.line[w] = dry_[size_t(s)];
-        p.fade += fk * ((on ? 1.f : 0.f) - p.fade);
-        const float x = float(s + 1) / float(len), g = p.fade * (p.gain + (p.gainTo - p.gain) * x);
-        for (int e = 0; e < 2; ++e) {
-          const double d = p.delay[e] + (p.delayTo[e] - p.delay[e]) * double(x);
-          const int di = int(d);
-          const float f = float(d - di);
-          const float a = p.line[(w - unsigned(di)) & (kLine - 1)], b = p.line[(w - unsigned(di) - 1) & (kLine - 1)];
-          p.lp[e] = (1.f - p.air) * (g * (a + (b - a) * f)) + p.air * p.lp[e] + 1e-18f;
-          p.y[e] = p.b0[e] * p.lp[e] + p.b1[e] * p.x[e] - headA1_ * p.y[e];
-          p.x[e] = p.lp[e];
-          (e == 0 ? L : R)[off + s] += p.y[e];
-        }
+        p.echoes.step(p.air.fade() * dry_[size_t(s)], L[off + s], R[off + s]);
+        p.air.step(dry_[size_t(s)], on, float(s + 1) / float(len), L[off + s], R[off + s]);
       }
-      p.gain = p.gainTo;
-      for (int e = 0; e < 2; ++e) p.delay[e] = p.delayTo[e];
+      p.air.done();
     }
-    w_ = (w_ + unsigned(len)) & (kLine - 1);
   }
   clatter_.process(st_.landings, L, R, n);
 }

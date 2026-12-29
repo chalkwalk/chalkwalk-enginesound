@@ -11,12 +11,13 @@ constexpr float FS = 48000.f;
 
 // ear levels, dB, of one source ringing over a band of tones (so no single reflection decides it)
 struct Ears { double l, r; };
-Ears hear(bool closed, float hz, RadiatorTap tap, ListenerPos pos = ListenerPos::Cabin) {
+Ears hear(bool closed, float hz, RadiatorTap tap, ListenerPos pos = ListenerPos::Cabin, unsigned open = 0) {
   static auto net = Network::build(test::i4(), test::exhaustI4(), FS, 2);
   double a = 0, b = 0;
   for (int k = 0; k < 12; ++k) {
     Listener li(*net, FS, {tap});
     li.setClosed(closed);
+    li.setOpen(open);
     li.setPosition(pos);
     std::vector<float> src(size_t(li.sourceCount()), 0.f);
     const float f = hz * std::pow(2.f, (float(k) - 5.5f) / 24.f);
@@ -93,4 +94,40 @@ TEST_CASE("a_closed_cars_floor_keeps_more_of_the_tyres_out") {
     CHECK(both(hear(false, hz, by)) == both(hear(false, hz, under)));  // an open car
   }
   CHECK(both(hear(true, 1000.f, by, ListenerPos::ExteriorRear)) == both(hear(true, 1000.f, under, ListenerPos::ExteriorRear)));
+}
+
+// A side window broken out: the outside comes in, most from that side, and never more than with no roof at all
+TEST_CASE("a_broken_window_lets_the_outside_in_from_its_side") {
+  const RadiatorTap right{-0.4f, -2.7f, 1.1f, false};  // (as far off as `left`, from the ear)
+  for (float hz : {500.f, 2000.f, 6000.f}) {
+    CAPTURE(hz);
+    const Ears shut = hear(true, hz, left), mine = hear(true, hz, left, ListenerPos::Cabin, 1u << 1), other = hear(true, hz, left, ListenerPos::Cabin, 1u << 2);
+    const Ears away = hear(true, hz, right, ListenerPos::Cabin, 1u << 1), awayShut = hear(true, hz, right), roofless = hear(false, hz, left);
+    MESSAGE(hz << " Hz from the left: shut " << both(shut) << " dB, that window gone " << both(mine) << ", the other " << both(other) << ", no roof " << both(roofless) << "; from the right, shut " << both(awayShut) << ", the left window gone " << both(away));
+    CHECK(both(mine) > both(shut) + 8.);
+    CHECK(both(mine) < both(roofless) + 3.);
+    CHECK(both(mine) > both(other) + 3.);
+    CHECK(both(mine) - both(shut) > both(away) - both(awayShut) + 3.);
+    if (hz >= 2000.f) CHECK(mine.l > mine.r + 2.);
+  }
+}
+
+TEST_CASE("a_window_that_goes_while_it_sounds_makes_no_step") {
+  static auto net = Network::build(test::i4(), test::exhaustI4(), FS, 2);
+  Listener li(*net, FS, {left});
+  li.setClosed(true);
+  li.setPosition(ListenerPos::Cabin);
+  std::vector<float> src(size_t(li.sourceCount()), 0.f);
+  float was = 0.f, before = 0.f, during = 0.f, after = 0.f;
+  for (int i = 0; i < 28800; ++i) {
+    if (i == 14400) li.setOpen(1u << 1);
+    src.back() = std::sin(2 * float(M_PI) * 200.f * float(i) / FS);
+    float l, r;
+    li.process(src.data(), l, r);
+    float& most = i < 14400 ? before : i < 19200 ? during : after;
+    if (i > 4800) most = std::max(most, std::fabs(l - was));
+    was = l;
+  }
+  CHECK(after > 2.f * before);
+  CHECK(during < 1.15f * after);
 }

@@ -4,6 +4,7 @@
 // each half-order's strength and phase, the noise that is left in bands, and how that noise swells through the
 // cycle; all taken from the full model (render/DirectFit.h), so from the engine's specification. The voice
 // builds one cycle of sound from it a hundred times a second and plays it at the crank's speed.
+#include "es/AirPath.h"
 #include "es/Clatter.h"
 #include "es/Echoes.h"
 #include "es/Handoff.h"
@@ -80,6 +81,7 @@ class DirectVoice {
 // Another car as the listener hears it, from the game each frame. x, y, z: from the listener, m, ahead, left, up.
 struct OtherCar {
   float x = 0, y = 0, z = 0;
+  float vx = 0, vy = 0, vz = 0;        // how fast it moves from there, m/s
   float rpm = 0, load = 0, speed = 0;  // speed: m/s over the road
   float wet = 0;                       // the road there (TyreContact::wet)
   int surface = 0;                     // under its wheels (TyreContact::surface); -1: off the ground
@@ -114,15 +116,11 @@ class OtherCars {
     uint32_t rng = 1;
     Echoes echoes;
     Blow blow;  // the last told of (a paused race tells nothing, and must not sound it again)
-    std::vector<float> line;
-    float to[3] = {}, mid[3] = {}, at[3] = {};  // smoothed twice, so that a frame's step isn't heard
-    float fade = 0, air = 0, b0[2] = {1, 1}, b1[2] = {}, x[2] = {}, y[2] = {}, lp[2] = {};
-    double delay[2] = {}, delayTo[2] = {};
-    float gain = 0, gainTo = 0;
-    bool on = false, fresh = true;
-    Path(float fs, uint32_t seed) : voice(fs, seed), tyres(fs), crash(fs), rng(seed * 747796405u + 1u), echoes(fs) {}
+    AirPath air;
+    bool on = false;
+    Path(float fs, uint32_t seed) : voice(fs, seed), tyres(fs), crash(fs), rng(seed * 747796405u + 1u), echoes(fs), air(fs) {}
   };
-  float fs_, headA1_, headK_;
+  float fs_;
   std::vector<Path> path_;
   std::atomic<const DirectTable*> table_[kMaxOthers] = {};
   std::vector<std::shared_ptr<const DirectTable>> kept_;
@@ -130,7 +128,6 @@ class OtherCars {
   OtherCarsState st_;
   std::vector<float> dry_;
   Clatter clatter_;
-  unsigned w_ = 0;
 };
 
 }  // namespace es

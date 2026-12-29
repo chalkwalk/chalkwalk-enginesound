@@ -42,6 +42,8 @@ class Synth {
   void setEar(float x, float y, float z) { ear_[0].store(x); ear_[1].store(y); ear_[2].store(z); }
   // whether glass and body shut the driver in (Listener::setClosed)
   void setClosed(bool c) { closed_.store(c); }
+  // its windows broken out (Listener::setOpen)
+  void setOpen(unsigned panes) { open_.store(panes); }
   // how stiffly the engine and the suspension are held to the body, 1 a road car's (Structure::setCar)
   void setMounts(float engine, float suspension) { mounts_.store(engine); bushes_.store(suspension); }
   void setLayer(int i, const LayerControl& c);
@@ -81,6 +83,7 @@ class Synth {
   void hurt(float* L, float* R, int n);  // Controls::hearing
   float dull_ = 0.f, ring_ = 0.f, muffle_[4] = {0, 0, 0, 0}, ringAt_[2] = {0, 0};
   std::atomic<bool> closed_{false};
+  std::atomic<unsigned> open_{0};
   std::atomic<float> mounts_{1.f}, bushes_{1.f};
   struct LayerSwitch { std::atomic<bool> muted{false}, solo{false}; std::atomic<float> level{1.f}; };  // (one block may hear a new one with an old)
   LayerSwitch layerCtl_[kMaxLayers];

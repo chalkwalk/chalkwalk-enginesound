@@ -48,6 +48,11 @@ struct Hearing { float dull = 0, ring = 0; };
 // (sweeps a second, + going up; 0 at rest). Round the car: how much of what the rain falls on is leaves, or roofs and walls (0 .. 1).
 struct RainOnCar { float mmH = 0, onScreen = 0, wiper = 0, leaves = 0, walls = 0; };
 
+// heard from beside the road, as a television camera's microphone hears it, instead of from on or behind the car: where the car is from there,
+// m, ahead, left, up, and how fast it moves from there, m/s. Its echoes are then given from there too
+// near: how far the microphone is from the road at its nearest, m: it is turned up for that, once, as a crew sets it (es::Broadcast)
+struct Beside { bool on = false; float x = 0, y = 0, z = 0, vx = 0, vy = 0, vz = 0, near = 5; };
+
 struct Controls {
   float throttle = 0, brake = 0, clutch = 1;  // clutch 1 = engaged (pedal up)
   int gear = 0;                               // 0 = neutral, -1 reverse (heard, in external mode)
@@ -75,6 +80,7 @@ struct Controls {
   Hearing hearing;
   RainOnCar rain;                      // (likewise)
   EchoSet echoes;                 // what the walls round it give back (external mode)
+  Beside beside;                  // (external mode)
 };
 
 // Per-sample snapshot of the engine, read by every sound layer.

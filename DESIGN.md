@@ -753,7 +753,25 @@ are open (`CarStyle::closed`) and hear everything directly. In the others (`List
   levels at 130 km/h: 32 measured 62-77 dB(A) (Auto Świat, 2010; the best and worst of its tests, so about 70 in the middle). The
   same corner then gives 66-69 at 100 km/h and 67-71 at 113 (the flat-plane V8 74), against a saloon's 66 (Archives of Acoustics
   44(2), 2019) and 64-68 (Car and Driver, 70 mph). No measurement of the path itself was found. Every closed car has the same one.
-- Sound carried through the structure comes in beside this (§6.9). Not in: open windows; differences between cars.
+- **Broken windows** (2026-12-28, `Listener::setOpen`): each hole lets sound in two ways. An ear with a clear line through it to a source hears that source as if
+  there were no car. The power falling on the hole also fills the cabin, to 4 S cos(angle) / A of the strength outside (the textbook balance of a room; S the hole,
+  A the 7.7 m2 above). So a source on the window's side comes up to its open-air level, about 20 dB up at 500 Hz and more in the treble, and one on the far side rises
+  by 2-3 dB up to 2 kHz. The wind at that side's pillar comes in with the rest, at §6.7's level, which is an open window's. The other cars and the echoes, which reach
+  this as two ears' sound, come in by the window on each ear's side. **Calculated, not measured**: no measurement of a car with its window out was found. **Priors**: the holes'
+  sizes and places (one saloon's, for every car), the softness of their edges. Not in: the throb an open window can give at speed; a door torn off.
+- Sound carried through the structure comes in beside this (§6.9). Not in: differences between cars.
+
+### 7.4 From beside the road (`es::AirPath`, `Beside`, 2026-12-28)
+
+- The way a sound comes to someone standing still: 1/r, r/c late, its highs lost to the air, and two ears. The other cars have always come so; now a television camera can
+  hear the player's own car the same way (`Controls::beside`), with its echoes from there too.
+- **Doppler** is that delay changing. The delay is taken from where the car was when the sound left it, so a car at v is heard c / (c - v) higher coming and c / (c + v) lower going;
+  its distance now would give (c + v) / c, 2 % flat at 50 m/s (it did until this date, for the other cars). A listener moving with the player is treated as standing still and all
+  the movement as the other's, right to v/c squared.
+- **A cut** from one camera to the next: the old place dies away over 30 ms while the new one comes up, and the car's velocity says where it was before, so the pitch is right at once.
+- **Level** (`es::Broadcast`): each camera's microphone is turned up once for its distance from the road, as a crew sets it, so a car going by is as loud from any of them. Then the whole mix,
+  the other cars with it, goes through a compressor, 3 to 1 about -16 dBFS at the usual volume (80 ms down, 1.2 s up, 24 dB up at most), and the limiter all sound passes. A car 100 m off is then some 7 dB under
+  one 10 m off, not 20. **Priors**, all of them. (The first form, 0.4 of the distance given back, left it very quiet: the owner.)
 
 ### 7.5 Echoes off walls (`race/sim/EchoWalls`, `es::Echoes`, 2026-12-25)
 

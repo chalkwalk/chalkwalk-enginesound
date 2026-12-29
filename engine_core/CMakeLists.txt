@@ -1,5 +1,5 @@
 # the fast engine, by itself: what one file of another car's sound needs, and nothing of the full model
-set(ES_DIRECT_SRC src/Direct.cpp src/Echoes.cpp src/Clatter.cpp src/VentJet.cpp
+set(ES_DIRECT_SRC src/Direct.cpp src/AirPath.cpp src/Echoes.cpp src/Clatter.cpp src/VentJet.cpp
     src/layers/Crash.cpp src/layers/Rolling.cpp src/layers/Tyres.cpp)
 list(TRANSFORM ES_DIRECT_SRC PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 add_library(es_direct STATIC ${ES_DIRECT_SRC})

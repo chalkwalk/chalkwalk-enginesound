@@ -1,4 +1,6 @@
 #include "es/Synth.h"
+#include "es/AirPath.h"
+#include "es/Broadcast.h"
 #include "es/Direct.h"
 #include "es/ExhaustHeat.h"
 #include "es/layers/Block.h"
@@ -32,6 +34,9 @@ struct Synth::Instance {
   std::vector<std::unique_ptr<Layer>> layers;
   std::unique_ptr<Listener> listener;
   std::unique_ptr<Echoes> echoes;
+  std::unique_ptr<AirPath> air;    // to a listener beside the road (Beside)
+  bool beside = false;
+  std::unique_ptr<Broadcast> broadcast;
   std::vector<float> src;  // per listener source, this sample
   size_t firstLayer = 0;
   int listenerPos = -1;
@@ -142,6 +147,8 @@ void Synth::pollConfig() {
     for (int p = 0; p < ly->pointCount(); ++p) points.push_back(ly->pointTap(p));
   inst->listener = std::make_unique<Listener>(*inst->net, fs_, points);
   inst->echoes = std::make_unique<Echoes>(fs_);
+  inst->air = std::make_unique<AirPath>(fs_);
+  inst->broadcast = std::make_unique<Broadcast>(fs_);
   inst->src.assign(inst->listener->sourceCount(), 0.f);
   incoming_.store(inst.release(), std::memory_order_release);
 }
@@ -156,6 +163,7 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
     I.listener->setEar(I.ear[0], I.ear[1], I.ear[2]);
   }
   I.listener->setClosed(closed_.load());
+  I.listener->setOpen(open_.load());
   I.structure->setCar(mounts_.load(), bushes_.load(), closed_.load());
   const bool shut = closed_.load();  // (no roof: the rain on the car is heard past the open air)
   const float seat = I.listenerPos == int(ListenerPos::Cabin) ? 1.f : 0.f;
@@ -182,7 +190,13 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
     I.tailK = 300.f + 0.45f * (I.headerK - 300.f);
     I.net->setGasTemperature(I.headerK, I.tailK);
   }
-  I.echoes->set(c.external ? c.echoes : EchoSet{}, I.listener->at()[0], I.listener->at()[1], I.listener->at()[2]);
+  const bool beside = c.external && c.beside.on;
+  if (beside && !I.beside) { I.air->clear(); I.broadcast->clear(); }
+  if (beside) I.broadcast->setNear(c.beside.near);
+  I.beside = beside;
+  if (beside) I.echoes->set(c.echoes, 0.f, 0.f, 0.f);
+  else I.echoes->set(c.external ? c.echoes : EchoSet{}, I.listener->at()[0], I.listener->at()[1], I.listener->at()[2]);
+  const float seatNow = beside ? 0.f : seat;
   double layerNs[kMaxLayers] = {};
   double netNs = 0;
   for (int i = 0; i < n; ++i) {
@@ -211,13 +225,26 @@ void Synth::runInstance(Instance& I, float* L, float* R, int n, const Controls& 
       for (int p = 0; p < ly.pointCount(); ++p) I.src[si++] = gp * ly.pointOut(p);
     }
     float l, r, backL = othersL_[size_t(i)], backR = othersR_[size_t(i)];
-    I.echoes->step(I.listener->given(I.src.data()), backL, backR);
+    const float all = I.listener->given(I.src.data());
+    I.echoes->step(all, backL, backR);
+    if (beside) {
+      const int at = i % AirPath::kStep, len = std::min(AirPath::kStep, n - i + at);
+      if (at == 0) {
+        const float to[3] = {c.beside.x, c.beside.y, c.beside.z};
+        const float vel[3] = {c.beside.vx, c.beside.vy, c.beside.vz};
+        I.air->aim(to, len, vel);
+      }
+      I.air->step(all, true, float(at + 1) / float(len), backL, backR);
+      if (at + 1 == len) I.air->done();
+      I.broadcast->step(backL, backR);
+      std::fill(I.src.begin(), I.src.end(), 0.f);
+    }
     I.listener->process(I.src.data(), l, r, backL, backR);
-    const float body = seat * (I.structure->atEar() + I.crash->atEar() + (shut ? I.rain->atEar() : 0.f));  // through the seat and floor, past the listener's air
+    const float body = seatNow * (I.structure->atEar() + I.crash->atEar() + (shut ? I.rain->atEar() : 0.f));  // through the seat and floor, past the listener's air
     // the rain round it, from every side (shut in, a car's own roof drowns what little comes through)
-    const bool out = !(shut && seat > 0.f);
-    L[i] = l + body + (out ? I.rain->around(0) : 0.f);
-    R[i] = r + body + (out ? I.rain->around(1) : 0.f);
+    const float out = shut && seatNow > 0.f ? I.listener->letsIn() : 1.f;
+    L[i] = l + body + out * I.rain->around(0);
+    R[i] = r + body + out * I.rain->around(1);
   }
   m.state = I.vehicle->state();
   m.layerCount = int(I.layers.size());

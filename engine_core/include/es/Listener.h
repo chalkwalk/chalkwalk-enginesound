@@ -1,5 +1,6 @@
 #pragma once
 #include "es/Network.h"
+#include <cmath>
 #include <vector>
 
 namespace es {
@@ -25,6 +26,12 @@ class Listener {
   // Cabin only. Closed: every source comes in through the body, quieter and duller, part of it straight to
   // the ears and the rest off the cabin's surfaces (DESIGN §7). Open (a roadster, a single-seater): neither
   void setClosed(bool c) { if (c != closed_) { closed_ = c; layout(); } }
+  // Cabin, closed: windows broken out, a bit each: 0 rear, 1 front left, 2 front right, 3 back left, 4 back right. Each lets the outside straight in to an ear with a
+  // clear line through it, and the rest of what falls on it into the cabin (DESIGN §7)
+  void setOpen(unsigned panes) { if (panes != open_) { open_ = panes; layout(); } }
+  static constexpr int kPanes = 5;
+  // the share of an outside sound with no one place (rain) that comes in, as a pressure
+  float letsIn() const { return closed_ && pos_ == ListenerPos::Cabin ? letsIn_ : 1.f; }
   int sourceCount() const { return int(taps_.size()); }
   // src: one pressure at 1 m per source, in the order above
   // addL, addR: more sound already at the two ears, outside any body (the other cars)
@@ -50,6 +57,13 @@ class Listener {
   float hx_[2][2] = {}, hy_[2][2] = {};
   float highpass(int ch, float x);
   bool closed_ = false;
+  unsigned open_ = 0;
+  // through the open windows, for each source and for the sound already at each ear: straight to the ear, and into the room;
+  // now and wanted (a window goes in 30 ms: no step)
+  std::vector<float> ear1_, ear1To_, room1_, room1To_;
+  float side_[2] = {}, sideTo_[2] = {}, sideRoom_[2] = {}, sideRoomTo_[2] = {}, letsIn_ = 0, openK_ = 0;
+  bool airy_ = false;  // any of them not nothing
+  void windows();
   // the body: a gain and a third-order low-pass, for each ear and for the cabin's reflections
   struct Shell { float x1 = 0, y1 = 0, u1 = 0, u2 = 0, v1 = 0, v2 = 0; };
   Shell shell_[3];
@@ -63,7 +77,7 @@ class Listener {
   float roomKeep_[kPaths] = {}, roomGain_ = 1.f, shellGain_ = 1.f, directGain_ = 1.f, sideK_ = 0, midLp_ = 0, sideLp_ = 0;
   unsigned rw_ = 0;
   void reflect(float in, float& mid, float& side);
-  void enter(float mono, float& L, float& R);
+  void enter(float mono, float& L, float& R, float straightL, float straightR, float in);
 };
 
 }  // namespace es
