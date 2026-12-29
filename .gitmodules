@@ -1,0 +1,16 @@
+[submodule "extern/json"]
+	path = extern/json
+	url = https://github.com/nlohmann/json.git
+	shallow = true
+[submodule "extern/doctest"]
+	path = extern/doctest
+	url = https://github.com/doctest/doctest.git
+	shallow = true
+[submodule "extern/imgui"]
+	path = extern/imgui
+	url = https://github.com/ocornut/imgui.git
+	shallow = true
+[submodule "extern/SDL"]
+	path = extern/SDL
+	url = https://github.com/libsdl-org/SDL.git
+	shallow = true
