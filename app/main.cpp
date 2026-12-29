@@ -104,7 +104,7 @@ int main(int, char**) {
 #endif
   SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
   static Ctx c;
-  c.win = SDL_CreateWindow("engine_sound", 1500, 900, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+  c.win = SDL_CreateWindow("Engine sound lab", 1500, 900, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
   if (!c.win) { std::fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }
   c.gl = SDL_GL_CreateContext(c.win);
   if (!c.gl) { std::fprintf(stderr, "GL context: %s\n", SDL_GetError()); return 1; }

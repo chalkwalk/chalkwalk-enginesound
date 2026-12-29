@@ -28,7 +28,7 @@ Crank speed ripple, and burn length by rpm with MBT phasing, are in (DESIGN §6.
       intake runner length differences, the exhaust manifold's unequal primaries, the
       bay listener's distance to each cylinder.
 - [ ] Muffler packing as an exhaust-spec parameter instead of a per-type constant.
-- [ ] Judge rounds `i4-free-rev-v2` and `v8-tailpipe-hold-v1` in blindweb.
+- [ ] Judge rounds `i4-free-rev-v2` and `v8-tailpipe-hold-v1` (blind comparisons, made by `analysis/make_round.py`).
 - [ ] Wave steepening with the two directions interacting (DESIGN §5.6): the present one is off.
 - [ ] (Not the gas temperature: see Afterfire.) The V12 and the flat-plane V8 are still louder at light throttle than at full at some speeds (5 dB at 50 km/h, 3 at 100, chase
       view): a harmonic on a pipe resonance. Averaged over the revs the V12 dips 2.7 dB(A) at half load, and each engine needs its own published cam timing (only the V10 and the flat-plane V8 have one).
