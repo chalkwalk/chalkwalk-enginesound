@@ -13,25 +13,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    # Unproven: may fail without failing the run, until each has passed once. Never to make a real breakage look green.
-    continue-on-error: ${{ matrix.experimental }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: Linux, os: ubuntu-24.04, experimental: false }
-          - { name: Windows (unproven), os: windows-latest, experimental: true }
-          - { name: macOS (unproven), os: macos-latest, experimental: true }
+  linux:
+    name: Linux
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
-
-      - name: Install dependencies (Linux)
-        if: runner.os == 'Linux'
+      - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -39,19 +28,31 @@ jobs:
             libxi-dev libxss-dev libxkbcommon-dev libwayland-dev libdrm-dev libgbm-dev \
             libasound2-dev libpulse-dev libpipewire-0.3-dev \
             ffmpeg python3-numpy python3-scipy
+      - run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build -j 4
+      - run: ctest --test-dir build --output-on-failure
+      - run: python3 -m unittest discover -s analysis
 
-      - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
-
-      - name: Build
-        run: cmake --build build --config Release -j 4
-
-      - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
-
-      - name: Test the analysis (Linux)
-        if: runner.os == 'Linux'
-        run: python3 -m unittest discover -s analysis
+  # Unproven: may fail without failing the run, until each has passed. Never to make a real breakage look green.
+  # In a private repository only when started by hand: there a minute of macOS counts as ten, one of Windows as two.
+  unproven:
+    name: ${{ matrix.name }}
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows (unproven), os: windows-latest }
+          - { name: macOS (unproven), os: macos-latest }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --config Release -j 4
+      - run: ctest --test-dir build -C Release --output-on-failure
 
   web:
     name: Browser
