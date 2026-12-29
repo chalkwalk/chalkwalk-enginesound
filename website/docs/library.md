@@ -33,16 +33,18 @@ synth.requestConfig(std::make_shared<es::CarConfig>(*config));
 synth.pollConfig();            // builds the engine: never on the sound thread
 
 es::Controls c;
-c.gear = 2;
-c.throttle = 1.f;
+c.forced = true;               // this speed and load, whatever the car would do
+c.forcedRpm = 4000.f;
+c.forcedLoad = 0.9f;
 synth.setControls(c);          // from the game's thread
 synth.process(left, right, n); // on the sound thread
 ```
 
 - `process` neither allocates nor waits. `setControls` and `readMeters` cross between threads safely, from one thread each.
 - To change the engine, call `requestConfig`, and keep calling `pollConfig` now and then: it crosses over in 50 ms.
-- **A game with its own car physics** sets `c.external = true` and gives the crank's speed in `externalRpm` and the road's in `externalSpeedMs`. The
-  library's own simple car then stands aside.
+- Without `forced`, give `throttle`, `clutch` and `gear`, and the library's own simple car drives the engine. It can stall.
+- **A game with its own car physics** sets `c.external = true` and gives the crank's speed in `externalRpm` and the road's in `externalSpeedMs`. The simple car then stands
+  aside.
 
 ## In a browser
 

@@ -1,4 +1,4 @@
-// The smallest use of the full model: a preset, two seconds idling, four pulling, to a WAV.
+// The smallest use of the full model: a preset, two seconds idling, then four from 1000 to 6000 rpm under load, to a WAV.
 //   one_engine presets/i6.json out.wav
 #include "es/PresetIO.h"
 #include "es/Synth.h"
@@ -27,8 +27,11 @@ int main(int argc, char** argv) {
   for (int i = 0; i < 6 * rate / block; ++i) {
     const float t = float(i * block) / float(rate);
     es::Controls c;
-    c.gear = t < 2.f ? 0 : 2;
-    c.throttle = t < 2.f ? 0.f : 1.f;
+    if (t > 2.f) {  // (else it idles in neutral; or give it throttle, gear and clutch, and its own simple car runs)
+      c.forced = true;
+      c.forcedRpm = 1000.f + 1250.f * (t - 2.f);
+      c.forcedLoad = 0.9f;
+    }
     synth.setControls(c);
     synth.process(L, R, block);  // the sound thread's: it neither allocates nor waits
     for (int k = 0; k < block; ++k) { out.push_back(L[k]); out.push_back(R[k]); }
@@ -39,5 +42,5 @@ int main(int argc, char** argv) {
   for (float x : out) peak = std::max(peak, std::abs(x));
   std::printf("%.0f rpm at the end, peak %.2f\n", m.state.rpm, peak);
   if (!es::wav::writeFloat(argv[2], out.data(), out.size() / 2, 2, rate)) { std::fprintf(stderr, "cannot write %s\n", argv[2]); return 1; }
-  return peak > 0.01f && m.state.rpm > 1000.f ? 0 : 1;
+  return peak > 0.01f && m.state.rpm > 5000.f ? 0 : 1;
 }
