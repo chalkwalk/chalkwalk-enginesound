@@ -4,7 +4,7 @@ The library is MIT. A component is added here in the change that makes the code 
 
 | Component | Used by | Licence |
 |---|---|---|
-| nlohmann/json 3.11.3 (`extern/json`) | presets (`chalkwalk::enginesound`) | MIT |
+| nlohmann/json 3.11.3 (`extern/json`: its one header, unaltered; the whole repository is 176 MB) | presets (`chalkwalk::enginesound`) | MIT |
 | SDL 3.2.30 (`extern/SDL`) | the sound device, the lab | zlib |
 | Dear ImGui 1.91.9b (`extern/imgui`) | the lab | MIT |
 | doctest 2.4.11 (`extern/doctest`) | the tests | MIT |
