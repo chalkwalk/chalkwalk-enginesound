@@ -768,6 +768,9 @@ are open (`CarStyle::closed`) and hear everything directly. In the others (`List
 - **Doppler** is that delay changing. The delay is taken from where the car was when the sound left it, so a car at v is heard c / (c - v) higher coming and c / (c + v) lower going;
   its distance now would give (c + v) / c, 2 % flat at 50 m/s (it did until this date, for the other cars). A listener moving with the player is treated as standing still and all
   the movement as the other's, right to v/c squared.
+- **Steps.** A game tells where a car is once a picture, and the sound card asks in blocks of its own. Between tellings a car's own speed carries its distance on, and what is told draws it there over 0.15 s: a car
+  at 80 m/s flutters by 0.03 to 0.06 % (0.3 to 0.8 held from picture to picture; 0.02 moved smoothly). Where it was is looked up by the clock, not by a count of blocks: they are not all of one length, and taken so
+  the pitch fluttered by 84 % on the short ones, a rattle whose own pitch fell and rose as the car went by (the owner, of the first film). Echoes: smoothed twice over 80 ms, 0.03 %.
 - **A cut** from one camera to the next: the old place dies away over 30 ms while the new one comes up, and the car's velocity says where it was before, so the pitch is right at once.
 - **Level** (`es::Broadcast`): each camera's microphone is turned up once for its distance from the road, as a crew sets it, so a car going by is as loud from any of them. Then the whole mix,
   the other cars with it, goes through a compressor, 3 to 1 about -16 dBFS at the usual volume (80 ms down, 1.2 s up, 24 dB up at most), and the limiter all sound passes. A car 100 m off is then some 7 dB under

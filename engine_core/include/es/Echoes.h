@@ -27,7 +27,7 @@ class Echoes {
  private:
   struct Ear { float delay = 0, mid = 0, to = 0, g = 0, gTo = 0, b0 = 1, b1 = 0, x = 0, y = 0, lo = 0; };
   struct Voice { int id = -1; bool wanted = false; float hpK = 0; Ear ear[2]; };
-  float fs_, headA1_, headK_, follow_;
+  float fs_, headA1_, headK_, follow_, drift_;
   std::vector<float> line_;
   unsigned w_ = 0, mask_;
   int live_ = 0;
