@@ -17,8 +17,8 @@ int main(int argc, char** argv) {
   auto config = es::parseConfig(text.str(), &error);
   if (!config) { std::fprintf(stderr, "%s: %s\n", argv[1], error.c_str()); return 1; }
 
-  constexpr int rate = 48000, block = 480;
-  es::Synth synth(float(rate));
+  constexpr int rate = 48000, block = 480;  // (samples a second; at a time)
+  es::Synth synth{float(rate)};
   synth.requestConfig(std::make_shared<es::CarConfig>(*config));
   synth.pollConfig();  // builds it; in a program with a sound thread, call this from any other
 
