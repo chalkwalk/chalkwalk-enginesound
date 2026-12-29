@@ -1,0 +1,74 @@
+# Build and test on Linux, Windows and macOS, and the lab for the browser. No sound card or graphics chip is needed: the tests make no sound.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    # Unproven: may fail without failing the run, until each has passed once. Never to make a real breakage look green.
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-24.04, experimental: false }
+          - { name: Windows (unproven), os: windows-latest, experimental: true }
+          - { name: macOS (unproven), os: macos-latest, experimental: true }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl-dev libegl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
+            libxi-dev libxss-dev libxkbcommon-dev libwayland-dev libdrm-dev libgbm-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev \
+            ffmpeg python3-numpy python3-scipy
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release -j 4
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Test the analysis (Linux)
+        if: runner.os == 'Linux'
+        run: python3 -m unittest discover -s analysis
+
+  web:
+    name: Browser
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.69
+      - run: emcmake cmake -B build-web -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build-web -j 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lab
+          path: |
+            build-web/app/*.html
+            build-web/app/*.js
+            build-web/app/*.wasm

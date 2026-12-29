@@ -5,3 +5,10 @@
 __pycache__/
 *.wav
 /recordings/
+/blind/
+website/node_modules/
+website/build/
+website/.docusaurus/
+website/static/lab/
+.claude/
+.DS_Store

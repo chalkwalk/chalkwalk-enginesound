@@ -16,7 +16,8 @@ def renderer():
     build = f"build-{os.environ.get('USER', 'user')}"
     own = os.path.join(ROOT, build, "render", "es-render")
     inside = os.path.join(ROOT, "..", "..", build, "libs", "enginesound", "render", "es-render")
-    return os.environ.get("ES_RENDER") or (own if os.path.exists(own) or not os.path.exists(inside) else os.path.normpath(inside))
+    plain = os.path.join(ROOT, "build", "render", "es-render")
+    return os.environ.get("ES_RENDER") or next((p for p in (own, plain, os.path.normpath(inside)) if os.path.exists(p)), plain)
 
 
 def load_mono(path):

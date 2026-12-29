@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build a blind A/B round: the model rendered at a reference's inferred rpm
-curve against the reference itself (DESIGN §12). Uses blindweb's make_round.py.
+curve against the reference itself (DESIGN §12). The rounds are made by a separate
+script, named by ENGINESOUND_MAKE_ROUND.
 
 usage: make_round.py --ref references/X.wav --preset presets/P.json --name ROUND
                      [--load auto|L] [--seconds 8] [--start 0] [--listener rear|bay]
@@ -16,13 +17,14 @@ import tempfile
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import FS, load_mono, read_curve  # noqa: E402
+from common import FS, load_mono, read_curve, renderer  # noqa: E402
 from scipy.io import wavfile  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
-BLIND = "engine_sound-blind"
-BLINDWEB = "blindweb/make_round.py"
+# where the rounds go, and the script that shuffles and serves them (not part of this project)
+BLIND = os.environ.get("ENGINESOUND_BLIND", os.path.join(ROOT, "blind"))
+BLINDWEB = os.environ.get("ENGINESOUND_MAKE_ROUND", "")
 
 
 def render_bin():

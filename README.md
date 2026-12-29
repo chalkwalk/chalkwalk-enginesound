@@ -12,6 +12,7 @@ is sampled. C++17.
 `es-app` is a lab to try it in: pick an engine, change its parts, drive it, watch the spectrogram. `es-render` renders a
 scripted drive to a WAV and fits the fast model.
 
+    git clone --recurse-submodules https://github.com/chalkwalk/chalkwalk-enginesound
     cmake -B build && cmake --build build -j4
     build/app/es-app
     build/render/es-render --preset presets/v8_crossplane.json --drive drives/through_gears.json --out out.wav
@@ -20,3 +21,6 @@ scripted drive to a WAV and fits the fast model.
 
 Inside another CMake project, `add_subdirectory` it: only the libraries are built, and `ENGINESOUND_BUILD_AUDIO=ON` adds the
 sound device.
+
+Written for the racing game Cold Intake. MIT (`LICENSE`); what it uses is in `THIRDPARTY.md`, how it works and where its figures come from in
+`DESIGN.md`. Built and tested on Linux and in Chrome; Windows and macOS are unproven.

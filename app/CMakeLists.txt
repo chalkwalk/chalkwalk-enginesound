@@ -10,6 +10,7 @@ if(NOT EMSCRIPTEN)
                                             ES_RECORD_DIR="${PROJECT_SOURCE_DIR}/recordings")
 endif()
 if(EMSCRIPTEN)
+  configure_file(${PROJECT_SOURCE_DIR}/web/isolate.js ${CMAKE_CURRENT_BINARY_DIR}/isolate.js COPYONLY)
   set_target_properties(es-app PROPERTIES OUTPUT_NAME "index" SUFFIX ".html")
   target_link_options(es-app PRIVATE
     -sAUDIO_WORKLET=1 -sWASM_WORKERS=1 -sUSE_WEBGL2=1 -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2

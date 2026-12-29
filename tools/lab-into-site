@@ -1,0 +1,7 @@
+#!/bin/sh
+# lab-into-site [BUILD]: the lab's browser build (build-web) into the site, at /lab/
+set -e
+cd "$(dirname "$0")/.."
+from=${1:-build-web}/app
+mkdir -p website/static/lab
+cp "$from"/*.html "$from"/*.js "$from"/*.wasm website/static/lab/
