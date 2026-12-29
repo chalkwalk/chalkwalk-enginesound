@@ -14,7 +14,7 @@ on:
         options: [all, Linux, Windows, macOS, Browser]
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}-${{ inputs.only || github.event_name }}
   cancel-in-progress: true
 
 jobs:
