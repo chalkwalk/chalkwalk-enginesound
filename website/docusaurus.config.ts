@@ -4,6 +4,7 @@ import type * as Preset from '@docusaurus/preset-classic';
 
 const config: Config = {
   title: 'chalkwalk-enginesound',
+  favicon: 'img/icon.svg',
   tagline: 'The sound of an engine, worked out from its geometry',
 
   future: {
