@@ -56,9 +56,17 @@ class DirectVoice {
   explicit DirectVoice(float fs, uint32_t seed = 1);
   void setTable(const DirectTable* t) { table_ = t; }  // (kept alive by the caller)
   // fuelCut: as with the foot off; held: with it down (a shift, a limiter), where the table has it
-  void set(float rpm, float load, bool fuelCut, bool running, bool held = false) { rpm_ = rpm; load_ = load; cut_ = fuelCut; run_ = running; held_ = held; }
+  void set(float rpm, float load, bool fuelCut, bool running, bool held = false) { rpm_ = pace_ * rpm; load_ = load; cut_ = fuelCut; run_ = running; held_ = held; }
   // the tyres' roar at this road speed and surface (layers/Rolling.h has the levels and their source); 0: none
   void setRoad(float speedMs, int surface, float wet = 0.f) { speed_ = speedMs; surface_ = surface; wet_ = wet; }
+  // The i-th of several of one model (0, 1, ...): its crank stands elsewhere at first, and turns 0.4 to 1.6 % faster or slower than it is
+  // told, no two alike. A tyre worn from 8 mm to 2 is 2 % smaller and turns its engine so much faster; idles differ more. Told the same
+  // revs to 0.2 %, as cars in a pack were for most of a race, their notes beat once a second or slower: one engine through a phaser
+  void setOne(int i) {
+    static constexpr float kOff[8] = {1, -3, 4, -1, 2, -4, 3, -2};
+    pace_ = 1.f + 0.004f * kOff[i & 7];
+    phase_ = double((i * 5 + 3) & 7) / 8. + 0.03;
+  }
   void process(float* out, int n);  // pressure at 1 m, written
  private:
   static constexpr int kCycle = 2048, kHop = 512;
@@ -68,6 +76,7 @@ class DirectVoice {
   int surface_ = 0;
   float wet_ = 0;
   bool cut_ = false, run_ = false, held_ = false;
+  float pace_ = 1.f;
   double phase_ = 0;  // of a cycle
   int left_ = 0;
   uint32_t rng_;

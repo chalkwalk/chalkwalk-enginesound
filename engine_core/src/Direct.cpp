@@ -228,7 +228,7 @@ void DirectVoice::process(float* out, int n) {
 
 OtherCars::OtherCars(float fs) : fs_(fs), clatter_(fs) {
   path_.reserve(kMaxOthers);
-  for (int i = 0; i < kMaxOthers; ++i) { path_.emplace_back(fs, uint32_t(i + 1)); }
+  for (int i = 0; i < kMaxOthers; ++i) { path_.emplace_back(fs, uint32_t(i + 1)); path_.back().voice.setOne(i); }
   dry_.assign(kStep, 0.f);
 }
 

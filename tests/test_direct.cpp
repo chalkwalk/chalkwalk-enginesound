@@ -265,3 +265,26 @@ TEST_CASE("another_cars_blow_off_valve_is_heard_as_the_full_models_jet_through_i
   CHECK(at10 > at20 + 5.);
   CHECK(none < at10 - 60.);
 }
+
+TEST_CASE("cars_of_one_model_at_one_speed_are_not_one_engine_through_a_phaser") {
+  // told the same revs, no two of eight, nor any of them and the player's own, turn within 0.3 % of each other
+  const auto t = table("v8_flatplane");
+  std::vector<double> hz{4. * 6000. / 60.};
+  for (int i = 0; i < 8; ++i) {
+    DirectVoice v(48000.f, uint32_t(i + 1));
+    v.setOne(i);
+    v.setTable(t.get());
+    v.set(6000.f, 1.f, false, true);
+    std::vector<float> x(4 * 48000);
+    v.process(x.data(), int(x.size()));
+    double best = 0, at = 0;
+    for (double f = 385.; f < 415.; f += 0.1) {  // its firing note's fourth order
+      std::complex<double> s{0, 0}, turn = std::polar(1., -2. * M_PI * f / 48000.), w{1, 0};
+      for (float q : x) { s += double(q) * w; w *= turn; }
+      if (std::norm(s) > best) { best = std::norm(s); at = f; }
+    }
+    for (double other : hz) { CAPTURE(at); CHECK(std::fabs(at / other - 1.) > 0.003); }
+    CHECK(std::fabs(at / 400. - 1.) < 0.02);
+    hz.push_back(at);
+  }
+}
