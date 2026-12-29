@@ -26,6 +26,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 include(cmake/Deps.cmake)
+set(ENGINESOUND_WARNINGS $<IF:$<CXX_COMPILER_ID:MSVC>,/W3,-Wall;-Wextra>)
 
 # (for a project that has this one inside it)
 set(ENGINESOUND_PRESET_DIR ${CMAKE_CURRENT_SOURCE_DIR}/presets CACHE INTERNAL "the engines' presets")

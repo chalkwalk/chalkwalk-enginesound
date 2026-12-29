@@ -7,6 +7,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      only:
+        description: One system alone
+        type: choice
+        options: [all, Linux, Windows, macOS, Browser]
 
 concurrency:
   group: build-${{ github.ref }}
@@ -15,6 +20,7 @@ concurrency:
 jobs:
   linux:
     name: Linux
+    if: contains(fromJSON('["", "all", "Linux"]'), inputs.only || '')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -27,7 +33,7 @@ jobs:
             libgl-dev libegl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
             libxi-dev libxss-dev libxkbcommon-dev libwayland-dev libdrm-dev libgbm-dev \
             libasound2-dev libpulse-dev libpipewire-0.3-dev \
-            ffmpeg python3-numpy python3-scipy
+            ffmpeg python3-numpy python3-scipy python3-matplotlib
       - run: cmake -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build -j 4
       - run: ctest --test-dir build --output-on-failure
@@ -36,16 +42,14 @@ jobs:
   # Unproven: may fail without failing the run, until each has passed. Never to make a real breakage look green.
   # In a private repository only when started by hand: there a minute of macOS counts as ten, one of Windows as two.
   unproven:
-    name: ${{ matrix.name }}
-    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    name: ${{ matrix.os }} (unproven)
+    if: github.event_name == 'workflow_dispatch' && inputs.only != 'Linux' && inputs.only != 'Browser' || !github.event.repository.private
     runs-on: ${{ matrix.os }}
     continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: Windows (unproven), os: windows-latest }
-          - { name: macOS (unproven), os: macos-latest }
+        os: ${{ fromJSON(inputs.only == 'Windows' && '["windows-latest"]' || inputs.only == 'macOS' && '["macos-latest"]' || '["windows-latest", "macos-latest"]') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -56,6 +60,7 @@ jobs:
 
   web:
     name: Browser
+    if: contains(fromJSON('["", "all", "Browser"]'), inputs.only || '')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

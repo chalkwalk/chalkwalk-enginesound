@@ -4,7 +4,7 @@ if(EMSCRIPTEN)
 endif()
 add_executable(es-app ${ES_APP_SRC})
 target_link_libraries(es-app PRIVATE es::core es::io es_audio imgui SDL3::SDL3-static)
-target_compile_options(es-app PRIVATE -Wall -Wextra)
+target_compile_options(es-app PRIVATE ${ENGINESOUND_WARNINGS})
 if(NOT EMSCRIPTEN)
   target_compile_definitions(es-app PRIVATE ES_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
                                             ES_RECORD_DIR="${PROJECT_SOURCE_DIR}/recordings")
