@@ -75,21 +75,21 @@ float EngineCore::pedalFor(float torqueNm, float rpm, float aheadPa) const {
 }
 
 // A permanent-magnet motor and its inverter: constant torque up to the base speed, constant power
-// above it (field weakening), regeneration with the pedal released, iron and bearing drag.
+// above it (field weakening), regeneration as the pedal is let up, iron and bearing drag.
 EngineCoreOut EngineCore::stepMotor(float dt, float rpm, float pedal, bool running) {
   const MotorSpec& m = e_.motor;
   const float w = std::fabs(rpm) * 2.f * float(M_PI) / 60.f, dir = rpm < 0.f ? -1.f : 1.f;
   const float most = std::min(m.peakTorque * torqueLimit_, m.powerAt(std::fabs(rpm)) * driveLimit_ / std::max(w, 1.f));
   const float top = clampf((e_.redlineRpm - std::fabs(rpm)) / m.limiterBandRpm, 0.f, 1.f);  // the inverter's speed limit
-  const float kLift = liftTravel();
+  const float rest = coastPedal(rpm);
   float want = 0.f;
   if (running) {
-    if (pedal > kLift) want = most * (pedal - kLift) / (1.f - kLift) * top;
+    if (pedal > rest) want = most * (pedal - rest) / (1.f - rest) * top;
     else {
-      // (it fades out over the last ~10 km/h, as cars' does, but for one-pedal driving, which stops the car)
-      const float slow = onePedal_ ? clampf(std::fabs(rpm) / 150.f, 0.f, 1.f) : clampf(std::fabs(rpm) / 900.f - 0.1f, 0.f, 1.f);
+      // (it ends at some 16 km/h, from where the car rolls on to its creep, but for one-pedal driving, which stops the car)
+      const float slow = onePedal_ ? clampf(std::fabs(rpm) / 150.f, 0.f, 1.f) : clampf((std::fabs(rpm) - 1300.f) / 600.f, 0.f, 1.f);
       const float can = std::min(m.peakTorque * torqueLimit_, regenW_ / std::max(w, 1.f));
-      want = -dir * std::min(m.liftRegenNm * liftShare_ * (1.f - pedal / kLift), can) * slow;
+      want = -dir * std::min({m.liftRegenNm * std::min(liftFull_ * (1.f - pedal / rest), liftShare_), can}) * slow;  // (one slope for every level, each to its own most)
     }
   }
   motorNm_ += (want - motorNm_) * std::min(dt / 0.02f, 1.f);  // current and pedal filtering: a prior

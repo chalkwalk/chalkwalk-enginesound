@@ -1,4 +1,6 @@
 #pragma once
+#include <algorithm>
+#include <cmath>
 #include "es/EngineSpec.h"
 
 namespace es {
@@ -49,15 +51,18 @@ class EngineCore {
   // a motor's limits this moment: its battery's, as a share of full power and as the power it takes back (W, at the
   // shafts), and the share of the motors' torque there is to use (one of two out of action)
   void setMotorLimits(float drive, float regenW, float torque = 1.f) { driveLimit_ = drive; regenW_ = regenW; torqueLimit_ = torque; }
-  // what lifting off does: the regeneration as a share of the spec's liftRegenNm, and whether it is one-pedal driving:
-  // braking down to a stop, over a longer first part of the pedal's travel
-  void setLiftRegen(float share, bool onePedal) { liftShare_ = share; onePedal_ = onePedal; }
-  float liftTravel() const { return onePedal_ ? 0.2f : 0.06f; }  // pedal travel over which regeneration gives way to drive (priors)
+  // the most the motors brake with as the pedal is let up, as a share of the spec's liftRegenNm, and whether it is one-pedal driving:
+  // braking down to a stop, where otherwise it ends at some 16 km/h
+  // full: the strongest level's share, which the pedal let up altogether asks for
+  void setLiftRegen(float share, bool onePedal, float full = 1.f) { liftShare_ = share; onePedal_ = onePedal; liftFull_ = std::max(full, share); }
+  // An electric car's pedal asks for a speed: held here the motors do nothing at this one. Further down they drive by the difference, less far they
+  // brake by it, up to the level's most. Half the travel is half the top speed, and so on (the owner's; the 3% of free play at a stand is a prior)
+  float coastPedal(float rpm) const { return std::clamp(rpm / std::max(e_.redlineRpm, 1.f), 0.03f, 0.97f); }
   float idleAir() const { return idleAir_; }
 
  private:
   EngineCoreOut stepMotor(float dt, float rpm, float pedal, bool running);
-  float liftShare_ = 1.f;
+  float liftShare_ = 1.f, liftFull_ = 1.f;
   bool onePedal_ = false;
   float driveLimit_ = 1.f, regenW_ = 1e9f, torqueLimit_ = 1.f, motorNm_ = 0.f;
   EngineSpec e_;

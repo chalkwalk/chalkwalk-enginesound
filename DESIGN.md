@@ -550,13 +550,16 @@ Priors: levels (~80 dB at 1 m flat out, not yet checked against a recording), to
 **Battery** (`race/sim/Battery.h`): 80 kWh usable, resistance heating, cooling, and less power when low, hot or (for
 regeneration) nearly full. Priors: resistance 0.06 ohm, thermal mass, cooling, the derating curves.
 
-**Regeneration** (`RaceInput::regen`, `EngineCore::stepMotor`). Lifting off brakes by one of five levels, a constant force until
-the battery's power limit takes over: coasting, 0.08, 0.16 (the default, and the computer drivers'), 0.21 g, and one pedal, 0.25 g (a maker's product manager on theirs,
-The BRAKE Report), which goes on to a stop and holds the car on its brakes from 3 km/h (a maker's manual); the others fade out over the last 10 km/h.
+**Regeneration** (`RaceInput::regen`, `EngineCore::stepMotor`). The accelerator asks for a speed: half of its travel is half the top speed, and
+what lies between that and the car's own speed is how hard it drives or brakes (the owner's account of such a car; `EngineCore::coastPedal`). At a quarter, a half
+and three quarters it settles at 38, 75 and 113 mph, the air having to be paid for. Braking grows as the pedal is let up, alike at every level up to that level's most, a constant
+force until the battery's power limit takes over: nothing (coasting), 0.056 g (with the drag, what the saloon's engine braking comes to in its second gear), halfway from
+that to the most (the default, and the computer drivers'), and the most, 0.20 g or 0.25 in a track setup (the owner's figures), twice: at level 3 and with one pedal,
+which goes on to a stop and holds the car on its brakes from 3 km/h (a maker's manual). The others end by
+17 km/h (10 mph, the owner's), and the car rolls on to its creep.
 A full battery takes nothing, so lifting off then does nothing, as that manual warns. The brake pedal is blended: the total and its split between the axles stay
 the brakes', the motors do what they can of it within 0.6 g (0.35 g with ABS at work), lift-off included (published for this class of car), and the
-discs do the rest. Regeneration lights the brake lamps above 1.3 m/s² (UN R13-H, from memory). Priors: the three middle levels, the pedal's
-travel given to it (6%, one pedal 20%), the hold's force.
+discs do the rest, coming in by degrees from 0.7 of what the motors can do. Regeneration lights the brake lamps above 1.3 m/s² (UN R13-H, from memory). Priors: level 2, the 3% of free play at a stand, the hold's force.
 
 ### 6.7 Wind (`layers/Wind`, the race only)
 - One broadband source at each windscreen pillar, from the air speed the car's physics reports (its own speed, less
