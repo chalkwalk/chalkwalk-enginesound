@@ -23,4 +23,4 @@ Inside another CMake project, `add_subdirectory` it: only the libraries are buil
 sound device.
 
 Written for the racing game Cold Intake. MIT (`LICENSE`); what it uses is in `THIRDPARTY.md`, how it works and where its figures come from in
-`DESIGN.md`. Built and tested on Linux and in Chrome; Windows and macOS are unproven.
+`DESIGN.md`. Built and tested on Linux, Windows and macOS, and in Chrome; nobody has listened to it on Windows or macOS yet.
